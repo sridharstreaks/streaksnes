@@ -1,0 +1,61 @@
+"""Run replay-bound hook experiments and report successes and blockers by mapper."""
+
+from collections import Counter
+import json
+from pathlib import Path
+
+from . import hook_verification, host_analysis, replay, rom, scene_mapper
+from .project import ForgeError, fields
+
+
+def run(manifest_path, program=None):
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    fields(manifest, 'version cases', 'Hook corpus')
+    cases = manifest['cases']
+    if type(manifest['version']) is not int or manifest['version'] != 1 or not isinstance(cases, list) or not 1 <= len(cases) <= 128:
+        raise ForgeError('Use a version 1 corpus with 1–128 cases.')
+    entries = [run_case(case, manifest_path.parent, program) for case in cases]
+    groups = sorted({(entry['kind'], entry['mapper']) for entry in entries if 'mapper' in entry})
+    return {'version': 1, 'cases': entries, 'counts': [
+        {'kind': kind, 'mapper': mapper,
+         **dict(Counter(entry['result'] for entry in entries
+                        if entry['kind'] == kind and entry.get('mapper') == mapper))}
+        for kind, mapper in groups
+    ]}
+
+
+def run_case(case, directory, program):
+    fields(case, 'name kind rom replay profile first_frame last_frame watches', 'Corpus case')
+    if (not isinstance(case['name'], str) or not case['name'].strip() or case['kind'] not in ('released', 'fixture')
+            or any(not isinstance(case[key], str) or not case[key] for key in ('rom', 'replay'))):
+        raise ForgeError('Each corpus case needs a name, kind, ROM and replay.')
+    row = {'name': case['name'], 'kind': case['kind']}
+    profile = case['profile']
+    try:
+        path = directory / case['rom']
+        if path.stat().st_size > rom.MAX_ROM:
+            raise ForgeError('ROM exceeds the inspection limit.')
+        binary = path.read_bytes()
+        cart = rom.inspect(binary)
+        row.update(mapper=cart.mapper, rom_sha256=cart.sha256)
+        replay_path = directory / case['replay']
+        if replay_path.stat().st_size > replay.MAX_TRACE:
+            raise ForgeError('Replay exceeds the verification limit.')
+        trace = replay.parse_trace(replay_path.read_bytes())
+        options = {key: case[key] for key in ('first_frame', 'last_frame', 'watches')}
+        report = host_analysis.scan(binary, trace, program, **options)
+        row.update(first_frame=report['first_frame'], last_frame=report['last_frame'],
+                   complete_scan=not report['capture_capped'], candidate_count=len(report['candidates']),
+                   stable_candidates=sum((call['fixed_window'] or call['in_bank_window']) and call['stable_resume_state']
+                                         for call in report['candidates']))
+        if profile is None:
+            return {**row, 'result': 'scan-only', 'detail': 'A reviewed site and padding span are required.'}
+        scene_mapper.install(binary, b'\x60', profile)
+        row['hook_site'] = profile['site']
+        proof = hook_verification.verify(binary, trace, profile, program, **options)
+        return {**row, 'result': proof['status'], 'frames': proof['compared_frames'],
+                'scene_entries': proof['observed_scene_entries'], 'video_writes': proof['screen_register_writes']}
+    except OSError as error:
+        return {**row, 'result': 'unavailable', 'detail': error.strerror or str(error)}
+    except ValueError as error:
+        return {**row, 'result': 'rejected', 'detail': str(error)}

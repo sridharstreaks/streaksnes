@@ -4,8 +4,20 @@ import json
 import struct
 import unittest
 
-from forge import asm, embedded, hook_verification, host_analysis, mesen, prg, rom
+from forge import asm, embedded, hook_verification, host_analysis, mesen, prg, rom, scene_mapper
 from forge.project import ForgeError
+
+
+class MapperStateTest(unittest.TestCase):
+    def test_mode_three_mid_shift_is_ineligible(self):
+        base, _ = embedded.host(1)
+        cart = rom.inspect(base)
+        for shift in (0, 1, -1):
+            state = host_analysis.mapper_state([0, 8192, 16384, 24576, 3, shift, 0, -1], cart)
+            row = {'cpu_address': 0xc001, 'prg_offset': 0x4001}
+            host_analysis.attach_state(row, [state], cart, False)
+            self.assertTrue(row['fixed_window'])
+            self.assertEqual(row['stable_resume_state'], shift == 0)
 
 
 @unittest.skipUnless(mesen.executable(), 'Mesen 2 is required for hook integration tests')
@@ -87,3 +99,54 @@ class MesenHookTest(unittest.TestCase):
         listing = prg.disassemble(base, site - 0x8000, count=1, mapping=windows)
         self.assertEqual(listing['instructions'][0]['cpu_address'], site)
         self.assertEqual(listing['instructions'][0]['mnemonic'], 'JSR')
+
+    def test_jump_indirect_and_padded_rts_replay(self):
+        bodies = {'jmp': 'jmp worker',
+                  'jmp-indirect': 'jmp ($0010)',
+                  'rts': 'rts\n.byte $ff,$ff'}
+        for hook, body in bodies.items():
+            with self.subTest(hook=hook):
+                assembled = asm.assemble(f"""
+                reset:
+                    sei
+                    ldx #$ff
+                    txs
+                    lda #0
+                    sta $0701
+                    sta zero
+                    lda #<worker
+                    sta $10
+                    lda #>worker
+                    sta $11
+                    lda #>(worker-1)
+                    pha
+                    lda #<(worker-1)
+                    pha
+                site:
+                    {body}
+                worker:
+                    inc $0701
+                halt:
+                    jmp halt
+                zero:
+                    .db 0,1,2
+                """, origin=0xc000)
+                symbols = assembled.symbols
+                base = (b'NES\x1a\x02\x00\x20' + bytes(9) + bytes(0x4000)
+                        + assembled.code.ljust(0x3ffa, b'\xff') + struct.pack('<HHH', *[symbols['reset']] * 3))
+                digest = rom.inspect(base).sha256
+                profile = {'source_sha256': digest, 'site': symbols['site'], 'original': symbols['worker'],
+                           'cave': embedded.CAVE, 'resume_bank': 0, 'hook': hook}
+                trace = {'version': 2, 'rom_sha256': digest, 'frames': 20, 'inputs': []}
+                result = hook_verification.verify(base, trace, profile, watches=[0x701])
+                self.assertEqual(result['observed_scene_entries'], 1)
+                if hook == 'rts':
+                    malformed = dict(profile, site=symbols['site'] + 3)
+                    with self.assertRaises(ForgeError):
+                        scene_mapper.install(base, b'\x60', malformed)
+
+    def test_scrolling_level_returns_next_stage(self):
+        project = json.loads(embedded.STAGE.read_bytes())
+        project['next_stage'] = {'address': 0x750, 'id': 2}
+        *_, report = embedded.prove(project)
+        self.assertEqual(report['next_stage'], project['next_stage'])

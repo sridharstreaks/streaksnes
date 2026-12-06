@@ -122,27 +122,49 @@ def addressing(op, operand, symbols, prefer_zero_page):
     return long, operand
 
 
-ATOM = r'\$[0-9a-f]+|[0-9]+|[a-z_][a-z_0-9]*'
+TOKEN = re.compile(r'\$[0-9a-f]+|[0-9]+|[a-z_][a-z_0-9]*|[()+<>-]')
 
 
 def resolve(expression, symbols):
     expression = ''.join(expression.split())
-    if expression.startswith('<'):
-        return resolve(expression[1:], symbols) & 255
-    if expression.startswith('>'):
-        return resolve(expression[1:], symbols) >> 8
-    if not re.fullmatch(rf'(?:{ATOM})(?:[+-](?:{ATOM}))*', expression):
+    values = TOKEN.findall(expression)
+    if not values or ''.join(values) != expression:
         raise ValueError(f'invalid expression {expression!r}')
-    terms = re.split(r'([+-])', expression)
+    at = 0
 
-    def value(term):
-        if term.startswith('$'):
-            return int(term[1:], 16)
-        if term.isdecimal():
-            return int(term)
-        return symbols[term]
+    def term():
+        nonlocal at
+        if at == len(values):
+            raise ValueError(f'incomplete expression {expression!r}')
+        value = values[at]
+        at += 1
+        if value == '(':
+            result = sum_expression()
+            if at == len(values) or values[at] != ')':
+                raise ValueError(f'unclosed group in {expression!r}')
+            at += 1
+            return result
+        if value.startswith('$'):
+            return int(value[1:], 16)
+        if value.isdecimal():
+            return int(value)
+        if value[0].isalpha() or value[0] == '_':
+            return symbols[value]
+        if value in ('<', '>'):
+            result = sum_expression()
+            return result & 255 if value == '<' else result >> 8
+        raise ValueError(f'unexpected token {value!r} in {expression!r}')
 
-    result = value(terms[0])
-    for sign, term in zip(terms[1::2], terms[2::2]):
-        result += (1 if sign == '+' else -1) * value(term)
+    def sum_expression():
+        nonlocal at
+        result = term()
+        while at < len(values) and values[at] in ('+', '-'):
+            sign = values[at]
+            at += 1
+            result += (1 if sign == '+' else -1) * term()
+        return result
+
+    result = sum_expression()
+    if at != len(values):
+        raise ValueError(f'invalid expression {expression!r}')
     return result

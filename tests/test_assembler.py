@@ -43,3 +43,7 @@ class AssemblerTest(unittest.TestCase):
         self.assertEqual(asm.assemble(source).code, bytes.fromhex('1020ffff000000000180a902'))
         with self.assertRaisesRegex(ValueError, 'invalid .org'):
             asm.assemble('.org $7fff')
+
+    def test_parenthesized_label_projection(self):
+        source = 'lda #<(end+1)\nldy #>(end)\nend:\nrts'
+        self.assertEqual(asm.assemble(source, origin=0x8120).code, bytes.fromhex('a925a08160'))

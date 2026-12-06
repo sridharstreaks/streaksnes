@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_verification, host_analysis, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
+from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, interlude, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
 from .adapters import batman, chase, mitsume, stallar
 from .project import ForgeError, apply_plan
 
@@ -61,9 +61,12 @@ def cli():
         'explain-prg': ('Generate AI observations for a PRG listing', ('rom', 'brief', 'output')),
         'edit-prg': ('Apply length-preserving byte edits to a matching PRG', ('rom', 'plan', 'output')),
         'assemble': ('Assemble official 6502 instructions into a raw binary', ('source', 'output')),
+        'assemble-interlude': ('Compile a text-only scene using a reviewed resident font', ('spec', 'output')),
+        'prove-interlude': ('Verify both choices of the original story demo', ('output',)),
+        'verify-corpus': ('Run reviewed hook experiments and emit a compatibility matrix', ('manifest', 'output')),
         'verify-hook': ('Compare a reviewed no-op hook with the original in Mesen', ('rom', 'trace', 'profile', 'output')),
         'scan-host': ('Find observed stage-transition calls and RAM use in Mesen', ('rom', 'trace', 'output')),
-        'install-scene': ('Build a BPS patch for a reviewed UxROM, MMC1 or MMC3 scene integration', ('rom', 'scene', 'profile', 'output')),
+        'install-scene': ('Build a BPS patch for a reviewed scene integration', ('rom', 'scene', 'profile', 'output')),
         'inspect-fds': ('List fwNES disk sides, file blocks and offsets', ('disk',)),
         'extract-fds': ('Extract one file payload from a disk side', ('disk', 'output')),
         'replace-fds': ('Replace a same-size file payload on a matching disk', ('disk', 'payload', 'output')),
@@ -129,6 +132,10 @@ def cli():
     options.choices['extend-stallar'].add_argument('--stage', type=Path, default=stallar.STAGE)
     options.choices['extend-mitsume'].add_argument('--stage', type=Path, default=mitsume.STAGE)
     options.choices['extend-batman'].add_argument('--stage', type=Path, default=batman.STAGE)
+    options.choices['verify-corpus'].add_argument('--mesen', type=Path)
+    options.choices['assemble-interlude'].add_argument('--origin', type=integer, default=0x8000)
+    options.choices['prove-interlude'].add_argument('--mapper', type=int, choices=(1, 2, 3, 4, 7), default=2)
+    options.choices['prove-interlude'].add_argument('--mesen', type=Path)
     options.choices['prove-embedded'].add_argument('--stage', type=Path, default=embedded.STAGE)
     options.choices['prove-embedded'].add_argument('--mesen', type=Path)
     options.choices['prove-embedded'].add_argument('--mapper', type=int, choices=(1, 2, 4), default=2)
@@ -218,6 +225,20 @@ def cli():
             case 'assemble':
                 source = read_binary(args.source, rom.MAX_ROM).decode('utf-8')
                 args.output.write_bytes(asm.assemble(source, origin=args.origin).code)
+            case 'assemble-interlude':
+                args.output.write_bytes(interlude.compile_interlude(read_json(args.spec), args.origin))
+            case 'prove-interlude':
+                base, target, patch, traces, report = interlude.prove(args.mesen, mapper=args.mapper)
+                args.output.mkdir(parents=True, exist_ok=True)
+                for name, content in (('Signal-Depot.nes', base), ('Signal-Depot-Interlude.nes', target),
+                                      ('Signal-Depot-Interlude.bps', patch)):
+                    (args.output / name).write_bytes(content)
+                for name, trace in traces.items():
+                    write_json(args.output / f'{name}-replay.json', trace)
+                write_json(args.output / 'proof.json', report)
+                print(emit_json(report), end='')
+            case 'verify-corpus':
+                write_json(args.output, hook_corpus.run(args.manifest, args.mesen))
             case 'verify-hook':
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
                 report = hook_verification.verify(read_binary(args.rom), trace, read_json(args.profile), args.mesen,

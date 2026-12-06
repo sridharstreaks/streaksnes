@@ -43,7 +43,7 @@ def image(lines, room=None, *, page=0):
     return tiles
 
 
-def host(mapper=2):
+def host(mapper=2, *, story=False):
     title = image([(6, 'SIGNAL DEPOT'), (13, 'DEPOT RELAY OFFLINE'), (22, 'PRESS START')])
     restored = image([(6, 'SIGNAL DEPOT'), (13, 'DEPOT RESTORED'), (22, 'ORIGINAL ROUTE RESUMED')])
     entry = scene_mapper.entry_address(mapper)
@@ -56,7 +56,25 @@ def host(mapper=2):
         init = scene_mapper.mmc3_write(0, 0) + '\nlda #6\nsta $8000\nlda #0\nsta $8001\nsta $a000'
     if init:
         host_source = host_source.replace('stx bank_zero', init).replace('lda $8000', f'lda ${entry:04x}')
-    program = asm.assemble('\n'.join((host_source, source('ppu.asm'),
+    story_image = ''
+    if story:
+        host_source = host_source.replace('    stx $0702', '    stx $0702\n    stx $0750\n    stx $0703')
+        host_source = host_source.replace('restored:\n', '''restored:
+    lda $0750
+    sta $0703
+    cmp #2
+    bne default_route
+    lda #<south_image
+    sta $00
+    lda #>south_image
+    sta $01
+    jmp draw
+default_route:
+''')
+        restored = image([(6, 'SIGNAL DEPOT'), (13, 'NORTH DEPOT READY'), (22, 'ORIGINAL ROUTE RESUMED')])
+        story_image = build.byte_list('south_image',
+            image([(6, 'SIGNAL DEPOT'), (13, 'SOUTH DEPOT READY'), (22, 'ORIGINAL ROUTE RESUMED')]))
+    program = asm.assemble('\n'.join((host_source, source('ppu.asm'), story_image,
                                      build.byte_list('title_image', title),
                                      build.byte_list('restored_image', restored))), origin=origin, prefer_zero_page=False)
     if len(program.code) > CAVE - origin:
@@ -79,9 +97,13 @@ def stage_program(project, host_symbols, *, origin=0x8000):
     for room in project['rooms']:
         if not isinstance(room, dict) or set(room) - room_fields - {'message', 'patrol', 'dialogue'}:
             raise ForgeError('Embedded rooms support the standard room fields, message, dialogue and patrol.')
-    validate({**project, 'rooms': [{key: value for key, value in room.items() if key in room_fields}
+    base_project = {key: value for key, value in project.items() if key != 'next_stage'}
+    validate({**base_project, 'rooms': [{key: value for key, value in room.items() if key in room_fields}
                                    for room in project['rooms']]}, room_widths=(WIDTH, WIDE_WIDTH))
-    address = origin + 3 * len(project['rooms']) + 1
+    result = stage_result(project)
+    finish = f'lda #{result["id"]}\nsta ${result["address"]:04x}\nrts' if result is not None else 'rts'
+    finish_size = len(asm.assemble(finish, origin=origin).code)
+    address = origin + 3 * len(project['rooms']) + finish_size
     code, maps, calls = [], [], []
     for number, room in enumerate(project['rooms'], 1):
         calls.append(f'jsr ${address:04x}')
@@ -89,8 +111,20 @@ def stage_program(project, host_symbols, *, origin=0x8000):
         code.append(section)
         maps.append(cells)
         address += len(section)
-    launcher = asm.assemble('\n'.join((*calls, 'rts')), origin=origin).code
+    launcher = asm.assemble('\n'.join((*calls, finish)), origin=origin).code
     return launcher + b''.join(code), maps
+
+
+
+def stage_result(project):
+    if 'next_stage' not in project:
+        return None
+    result = project['next_stage']
+    fields(result, 'address id', 'Next stage')
+    if (type(result['address']) is not int or not 0x200 <= result['address'] < 0x800
+            or type(result['id']) is not int or not 0 <= result['id'] <= 255):
+        raise ForgeError('The next stage needs a reviewed RAM address and byte-sized ID.')
+    return result
 
 
 def compile_room(title, room, number, host_symbols, address):
@@ -171,7 +205,7 @@ def patrol_cells(room, cells, width):
 
 def install(binary, project):
     cart = rom.inspect(binary)
-    original, symbols = host(cart.mapper)
+    original, symbols = host(cart.mapper, story=isinstance(project, dict) and 'next_stage' in project)
     if binary != original:
         raise ForgeError('The prototype hook is reviewed for the generated Signal Depot host only.')
     program, rooms = stage_program(project, symbols, origin=scene_mapper.entry_address(cart.mapper))
@@ -201,7 +235,7 @@ def route(cells, start, goal, width):
     raise ForgeError('The verified route cannot reach its goal.')
 
 
-def traces(base, target, rooms):
+def traces(base, target, rooms, *, result=None):
     inputs = [[120, 8], [126, 0]]
     at = 180
     checks = [{'frame': 100, 'label': 'Host intro ready', 'memory': [[0x700, 0x51], [0x701, 0]]}]
@@ -234,9 +268,10 @@ def traces(base, target, rooms):
         return {'version': 2, 'rom_sha256': sha256(binary).hexdigest(), 'frames': completed['frame'],
                 'inputs': inputs, 'checks': entries}
 
-    return trace(base, [checks[0], completed]), trace(target, [*checks,
-                 {**completed, 'memory': [*completed['memory'], [0x740, 2], [0x741, exit_cell],
-                                          [0x744, len(rooms)]]}])
+    final_memory = [*completed['memory'], [0x740, 2], [0x741, exit_cell], [0x744, len(rooms)]]
+    if result is not None:
+        final_memory.extend(([0x703, result['id']], [result['address'], result['id']]))
+    return trace(base, [checks[0], completed]), trace(target, [*checks, {**completed, 'memory': final_memory}])
 
 
 def mesen_frames(binary, trace, frames, program):
@@ -264,9 +299,12 @@ def mesen_frames(binary, trace, frames, program):
 
 
 def prove(project, program=None, *, mapper=2):
-    base, _ = host(mapper)
+    result = stage_result(project) if isinstance(project, dict) else None
+    if result is not None and (result['address'] != 0x750 or result['id'] not in (1, 2)):
+        raise ForgeError('The original demo host reads stage 1 or 2 from $0750.')
+    base, _ = host(mapper, story=result is not None)
     target, patch, rooms = install(base, project)
-    baseline, extension = traces(base, target, rooms)
+    baseline, extension = traces(base, target, rooms, result=result)
     for binary, spec in ((base, baseline), (target, extension)):
         replay.run(binary, spec)
     intro, resumed = 100, extension['frames']
@@ -275,14 +313,15 @@ def prove(project, program=None, *, mapper=2):
     frames = (intro, *room_frames, resumed)
     original = mesen_frames(base, baseline, frames, program)
     patched = mesen_frames(target, extension, frames, program)
-    if (original[intro] != patched[intro] or original[resumed] != patched[resumed]
+    different_route = result is not None and result['id'] == 2
+    if (original[intro] != patched[intro] or (original[resumed] != patched[resumed]) != different_route
             or any(original[frame] == patched[frame] for frame in room_frames)
             or original[intro] == original[resumed]):
         raise ForgeError('Mesen frames did not demonstrate a distinct stage and identical surrounding host screens.')
     report = {
         'mapper': mapper, 'original_sha256': baseline['rom_sha256'], 'patched_sha256': extension['rom_sha256'],
         'original_prg_bytes': rom.inspect(base).prg_bytes, 'patched_prg_bytes': rom.inspect(target).prg_bytes,
-        'rooms': len(rooms), 'patch_bytes': len(patch), 'bps_round_trip': True, 'cold_boot_replays': ['JSNES', 'Mesen'],
+        'rooms': len(rooms), 'next_stage': result, 'patch_bytes': len(patch), 'bps_round_trip': True, 'cold_boot_replays': ['JSNES', 'Mesen'],
         'stage_checkpoints': extension['checks'],
         'mesen_argb_sha256': [
             {'frame': frame, 'original': sha256(original[frame]).hexdigest(),

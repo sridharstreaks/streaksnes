@@ -101,7 +101,7 @@ def parse_output(output, cart, payload, window, watches):
                 pc, at, *state, first, last, hits = values
                 if not (window.first <= first <= last <= window.last and hits > 0):
                     raise ValueError()
-                if not (0x8000 <= pc <= 0xfffc and 0 <= at <= cart.prg_bytes - 3 and payload[at] == 0x20):
+                if not (0x8000 <= pc <= 0xfffc and 0 <= at <= cart.prg_bytes - 3 and payload[at] in prg.TRANSFER_OPS.values()):
                     raise ValueError()
                 row = mapper_state(state, cart)
                 row.update(first_frame=first, last_frame=last, observed_calls=hits)
@@ -142,20 +142,34 @@ def parse_output(output, cart, payload, window, watches):
         raise ForgeError('Mesen returned a malformed host analysis report.') from error
     if ram is None or capped is None or frames != expected:
         raise ForgeError('Mesen did not finish host analysis. Use Mesen 2 with Lua debugger support.')
-    for call in calls.values():
-        at = call['cpu_address'], call['prg_offset']
-        observed = list(states.get(at, {}).values())
-        call['entry_states'] = observed
-        signature = {(state['resume_bank'], state['mmc1_mode'], state['mmc1_shift_count'],
-                      state['prg_ram_disabled'], state['mmc3_bank_select']) for state in observed}
-        call['stable_resume_state'] = (len(signature) == 1 and observed[0]['resume_bank'] is not None
-                                       and not capped)
-        if cart.mapper == 1:
-            call['fixed_window'] = (call['cpu_address'] >= 0xc000
-                and call['prg_offset'] == cart.prg_bytes - 0x10000 + call['cpu_address']
-                and bool(observed) and all(state['mmc1_mode'] == 3
-                    and state['prg_offsets'][2] == cart.prg_bytes - 0x4000 for state in observed))
+    for row in (*calls.values(), *transfers.values()):
+        at = row['cpu_address'], row['prg_offset']
+        attach_state(row, list(states.get(at, {}).values()), cart, capped)
     return list(calls.values()), ram, changes, mappings, list(transfers.values()), capped
+
+
+def attach_state(row, observed, cart, capped):
+    row['entry_states'] = observed
+    signature = {(state['resume_bank'], state['mmc1_mode'], state['mmc1_shift_count'],
+                  state['prg_ram_disabled'], state['mmc3_bank_select']) for state in observed}
+    row['stable_resume_state'] = len(signature) == 1 and observed[0]['resume_bank'] is not None and not capped
+    if cart.mapper == 1 and any(state['mmc1_shift_count'] != 0 for state in observed):
+        row['stable_resume_state'] = False
+        row['resume_blocker'] = 'MMC1 serial latch is in progress or unavailable.'
+    if cart.mapper == 4 and any(state['mmc3_bank_select'] is None for state in observed):
+        row['stable_resume_state'] = False
+        row['resume_blocker'] = 'MMC3 bank-select state is unavailable.'
+    pc, offset = row['cpu_address'], row['prg_offset']
+    window = {1: 0xc000, 2: 0xc000, 4: 0xe000}.get(cart.mapper)
+    fixed = window is not None and pc >= window and offset == cart.prg_bytes - 0x10000 + pc
+    if cart.mapper == 1:
+        fixed = fixed and bool(observed) and all(state['mmc1_mode'] == 3
+            and state['prg_offsets'][2] == cart.prg_bytes - 0x4000 for state in observed)
+    row['fixed_window'] = bool(fixed or cart.mapper == 3 and offset == pc - 0x8000
+                               or cart.mapper == 0 and prg.layout(cart) == 'NROM')
+    row['in_bank_window'] = cart.mapper in (3, 7) and bool(observed) and all(
+        state['resume_bank'] is not None and offset == state['resume_bank'] * 0x8000 + pc - 0x8000
+        for state in observed)
 
 
 def mapper_state(values, cart):
@@ -165,7 +179,7 @@ def mapper_state(values, cart):
             or not -1 <= mode <= 3 or not -1 <= shift <= 4 or wram not in (-1, 0, 1)
             or not -1 <= select <= 255):
         raise ValueError()
-    offset, size = {1: (lower, 0x4000), 2: (lower, 0x4000), 4: (middle, 0x2000)}.get(cart.mapper, (-1, 1))
+    offset, size = {1: (lower, 0x4000), 2: (lower, 0x4000), 3: (lower, 0x8000), 4: (middle, 0x2000), 7: (lower, 0x8000)}.get(cart.mapper, (-1, 1))
     return {'prg_offsets': [None if offset == -1 else offset for offset in windows],
             'resume_bank': offset // size if offset >= 0 and offset % size == 0 else None,
             'mmc1_mode': None if mode < 0 else mode, 'mmc1_shift_count': None if shift < 0 else shift,
@@ -182,10 +196,7 @@ def observed_call(values, cart, payload, window):
     call = prg.decode(payload, cart.prg_offset, offset, pc, 'Observed JSR/RTS', 3)
     if call.mnemonic != 'JSR' or call.target != target:
         raise ValueError()
-    window = {2: 0xc000, 4: 0xe000}.get(cart.mapper)
-    fixed = ((window is not None and pc >= window and offset == cart.prg_bytes - 0x10000 + pc)
-             or (cart.mapper == 0 and prg.layout(cart) == 'NROM'))
     return {'cpu_address': pc, 'prg_offset': offset, 'file_offset': cart.prg_offset + offset,
             'target_cpu_address': target, 'target_prg_offset': dest, 'expected_bytes': call.bytes,
-            'fixed_window': fixed, 'first_call_frame': first, 'last_return_frame': last,
+            'first_call_frame': first, 'last_return_frame': last,
             'observed_returns': returns, 'peak_ppu_data_writes': ppu, 'peak_watched_changes': ram}
