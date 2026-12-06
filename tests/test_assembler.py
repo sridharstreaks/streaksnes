@@ -37,3 +37,9 @@ class AssemblerTest(unittest.TestCase):
     def test_old_project_cartridge_reopens_byte_for_byte(self):
         original = (ROOT / 'examples/cartridges/signal-below.nes').read_bytes()
         self.assertEqual(build.compile_project(build.reopen(original)), original)
+
+    def test_expression_and_layout_directives(self):
+        source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'
+        self.assertEqual(asm.assemble(source).code, bytes.fromhex('1020ffff000000000180a902'))
+        with self.assertRaisesRegex(ValueError, 'invalid .org'):
+            asm.assemble('.org $7fff')

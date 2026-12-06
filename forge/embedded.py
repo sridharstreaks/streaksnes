@@ -17,21 +17,25 @@ CAVE = 0xff00
 SCREEN_SIZE = 1024
 PATROL = ('00011000', '00122100', '01333310', '13311331',
           '13333331', '01333310', '01100110', '10000001')
-DIRS = ((128, 1), (64, -1), (16, -WIDTH), (32, WIDTH))
+WIDE_WIDTH = 24
+MAX_SCROLL = 160
 
 
 def source(name):
     return (EXAMPLE / name).read_text(encoding='utf-8')
 
 
-def image(lines, room=None):
+def image(lines, room=None, *, page=0):
     tiles = bytearray(SCREEN_SIZE)
     for row, line in lines:
         tiles[row * 32:(row + 1) * 32] = bytes(FONT_INDEX[char] for char in line.center(32))
     if room is not None:
         for y, line in enumerate(room):
             for x, cell in enumerate(line):
-                at = (6 + y * 2) * 32 + 4 + x * 2
+                column = 4 + x * 2 - page * 32
+                if not 0 <= column < 32:
+                    continue
+                at = (6 + y * 2) * 32 + column
                 base = build.GAME_TILE[cell]
                 pieces = (21, 1, 3, 4) if cell == '*' else tuple(range(base, base + 4))
                 tiles[at:at + 2] = bytes(pieces[:2])
@@ -47,9 +51,9 @@ def host(mapper=2):
     host_source = source('depot-host.asm')
     init = ''
     if mapper == 1:
-        init = scene_mapper.mmc1_write(0)
+        init = scene_mapper.mmc1_write(0) + '\n' + scene_mapper.mmc1_write(0x0e, 0x8000)
     elif mapper == 4:
-        init = scene_mapper.mmc3_write(0, 0) + '\nlda #6\nsta $8000\nlda #0\nsta $8001'
+        init = scene_mapper.mmc3_write(0, 0) + '\nlda #6\nsta $8000\nlda #0\nsta $8001\nsta $a000'
     if init:
         host_source = host_source.replace('stx bank_zero', init).replace('lda $8000', f'lda ${entry:04x}')
     program = asm.assemble('\n'.join((host_source, source('ppu.asm'),
@@ -64,7 +68,7 @@ def host(mapper=2):
     patterns = bytearray(pattern_tiles()[:0x800])
     patterns[23 * 16:24 * 16] = tile(PATROL)
     bank = bytes([SELECTED_BANK_MARKER]).ljust(0x100, b'\xff') + patterns
-    header = b'NES\x1a\x02\x00' + bytes([mapper << 4]) + bytes(9)
+    header = b'NES\x1a\x02\x00' + bytes([(mapper << 4) | 1]) + bytes(9)
     return header + bank.ljust(2 * uxrom.BANK - fixed_size, b'\xff') + fixed, program.symbols
 
 
@@ -73,10 +77,10 @@ def stage_program(project, host_symbols, *, origin=0x8000):
         raise ForgeError('Choose an embedded room project.')
     room_fields = {'name', 'theme', 'map'}
     for room in project['rooms']:
-        if not isinstance(room, dict) or set(room) - room_fields - {'message', 'patrol'}:
-            raise ForgeError('Embedded rooms support the standard room fields, message and patrol.')
+        if not isinstance(room, dict) or set(room) - room_fields - {'message', 'patrol', 'dialogue'}:
+            raise ForgeError('Embedded rooms support the standard room fields, message, dialogue and patrol.')
     validate({**project, 'rooms': [{key: value for key, value in room.items() if key in room_fields}
-                                   for room in project['rooms']]})
+                                   for room in project['rooms']]}, room_widths=(WIDTH, WIDE_WIDTH))
     address = origin + 3 * len(project['rooms']) + 1
     code, maps, calls = [], [], []
     for number, room in enumerate(project['rooms'], 1):
@@ -93,41 +97,73 @@ def compile_room(title, room, number, host_symbols, address):
     cells = ''.join(room['map'])
     if cells.count('*') != 1:
         raise ForgeError('Each embedded room needs one relay core.')
-    core_y, core_x = divmod(cells.index('*'), WIDTH)
+    width = len(room['map'][0])
+    wide = width == WIDE_WIDTH
+    if wide and cells.index('S') % width > 5:
+        raise ForgeError('Put the spawn in the visible opening of a wide room.')
+    core_y, core_x = divmod(cells.index('*'), width)
+    core_page, core_column = divmod(4 + core_x * 2, 32)
+    core_tile = 0x2000 + core_page * 0x400 + (6 + core_y * 2) * 32 + core_column
     text = [(2, title), (4, room['name']), (27, 'D-PAD COLLECT CORE THEN EXIT')]
     if 'message' in room:
         label(room['message'], 'Room message', 28)
         text.append((26, room['message']))
-    patrol = patrol_cells(room, cells)
+    dialogue = room.get('dialogue', [])
+    if not isinstance(dialogue, list) or len(dialogue) > 6:
+        raise ForgeError('Use up to six dialogue pages per room.')
+    for page in dialogue:
+        fields(page, 'speaker line', 'Dialogue page')
+        label(page['speaker'], 'Dialogue speaker', 26)
+        label(page['line'], 'Dialogue line', 30)
+    patrol = patrol_cells(room, cells, width)
     # Build a completion route that can be verified regardless of patrol timing.
     safe = ''.join('#' if index in patrol else value for index, value in enumerate(cells))
-    route(safe, safe.index('S'), safe.index('*'))
-    route(safe, safe.index('*'), safe.index('D'))
-    symbols = [f'{name} = ${host_symbols[name]:04x}' for name in ('frame_image', 'vblank', 'controller')]
+    route(safe, safe.index('S'), safe.index('*'), width)
+    route(safe, safe.index('*'), safe.index('D'), width)
+    symbols = [f'{name} = ${host_symbols[name]:04x}' for name in ('frame_image', 'upload_image', 'vblank', 'controller')]
     symbols.extend((f'spawn = {cells.index("S")}', f'room_number = {number}',
-                    f'core_tile = ${0x2000 + (6 + core_y * 2) * 32 + 4 + core_x * 2:04x}',
-                    f'patrol_left = {min(patrol, default=255)}', f'patrol_right = {max(patrol, default=255)}'))
+                    f'core_tile = ${core_tile:04x}', f'room_width = {width}', f'wide_room = {int(wide)}',
+                    f'patrol_left = {min(patrol, default=255)}', f'patrol_right = {max(patrol, default=255)}',
+                    f'dialogue_count = {len(dialogue)}'))
+    pages = range(len(dialogue))
+    panels = [block for index, page in enumerate(dialogue)
+              for block in (build.line(f'page_{index}', page['speaker'] + ' - A'),
+                            build.line(f'page_line_{index}', page['line']))]
+    if dialogue:
+        page = dialogue[0]
+        text = [line for line in text if line[0] not in (26, 27)]
+        text.extend(((26, page['speaker'] + ' - A'), (27, page['line'])))
     rendered = image(text, room['map'])
-    compiled = asm.assemble('\n'.join((*symbols, source('depot-stage.asm'),
+    far_image = image([], room['map'], page=1) if wide else [0]
+    player_x = [36 + i % width * 16 for i in range(len(cells))]
+    camera = [max(0, min(MAX_SCROLL, x - 116)) if wide else 0 for x in player_x]
+    panel = image([(26, room.get('message', '')), (27, 'D-PAD COLLECT CORE THEN EXIT')])[26*32:28*32]
+    compiled = asm.assemble('\n'.join((*symbols, source('depot-stage.asm'), *panels,
+                                     build.byte_list('dialogue_lo', [f'<page_{i}' for i in pages] or [0]),
+                                     build.byte_list('dialogue_hi', [f'>page_{i}' for i in pages] or [0]),
+                                     build.byte_list('room_panel', panel),
                                      build.byte_list('stage_colors', THEMES[room['theme']]),
                                      build.byte_list('stage_cells', (build.GAME_TILE[cell] for cell in cells)),
                                      build.byte_list('stage_image', rendered),
-                                     build.byte_list('player_x', (36 + i % WIDTH * 16 for i in range(len(cells)))),
-                                     build.byte_list('player_y', (51 + i // WIDTH * 16 for i in range(len(cells)))))),
+                                     build.byte_list('far_image', far_image),
+                                     build.byte_list('camera_goal', camera),
+                                     build.byte_list('player_x', (x & 255 for x in player_x)),
+                                     build.byte_list('player_x_hi', (x >> 8 for x in player_x)),
+                                     build.byte_list('player_y', (51 + i // width * 16 for i in range(len(cells)))))),
                             origin=address, prefer_zero_page=False)
-    return compiled.code, safe
+    return compiled.code, (safe, len(dialogue), width)
 
 
-def patrol_cells(room, cells):
+def patrol_cells(room, cells, width):
     if 'patrol' not in room:
         return range(0)
     spec = room['patrol']
     fields(spec, 'row left right', 'Room patrol')
     y, left, right = (spec[key] for key in ('row', 'left', 'right'))
     if (not all(type(value) is int for value in (y, left, right))
-            or not 1 <= y < HEIGHT - 1 or not 1 <= left < right < WIDTH - 1):
+            or not 1 <= y < HEIGHT - 1 or not 1 <= left < right < width - 1):
         raise ForgeError('A patrol needs two or more interior floor tiles in one row.')
-    start, stop = y * WIDTH + left, y * WIDTH + right + 1
+    start, stop = y * width + left, y * width + right + 1
     if set(cells[start:stop]) != {'.'}:
         raise ForgeError('A patrol needs a clear floor lane.')
     return range(start, stop)
@@ -150,14 +186,14 @@ def install(binary, project):
     return target, patch, rooms
 
 
-def route(cells, start, goal):
+def route(cells, start, goal, width):
     pending = deque([(start, [])])
     seen = {start}
     while pending:
         position, path = pending.popleft()
         if position == goal:
             return path
-        for mask, delta in DIRS:
+        for mask, delta in ((128, 1), (64, -1), (16, -width), (32, width)):
             next_position = position + delta
             if next_position not in seen and cells[next_position] not in '#X':
                 seen.add(next_position)
@@ -169,17 +205,25 @@ def traces(base, target, rooms):
     inputs = [[120, 8], [126, 0]]
     at = 180
     checks = [{'frame': 100, 'label': 'Host intro ready', 'memory': [[0x700, 0x51], [0x701, 0]]}]
-    for number, cells in enumerate(rooms, 1):
+    for number, (cells, dialogue_count, width) in enumerate(rooms, 1):
         spawn, core, exit_cell = (cells.index(marker) for marker in 'S*D')
         checks.append({'frame': at - 25, 'label': f'Embedded room {number} entered',
                        'memory': [[0x700, 0x51], [0x701, 0], [0x740, 1], [0x741, spawn],
                                   [0x742, 1], [0x744, number]]})
-        for button in route(cells, spawn, core):
+        for page in range(dialogue_count):
+            inputs.extend(([at, 1], [at + 6, 0]))
+            checks.append({'frame': at + 12, 'label': f'Room {number} dialogue advanced to {page + 1}',
+                           'memory': [[0x741, spawn], [0x744, number], [0x748, page + 1]]})
+            at += 18
+        for button in route(cells, spawn, core, width):
             inputs.extend(([at, button], [at + 4, 0]))
             at += 12
         checks.append({'frame': at, 'label': f'Room {number} relay core collected',
                        'memory': [[0x740, 1], [0x741, core], [0x742, 0], [0x744, number]]})
-        for button in route(cells, core, exit_cell):
+        if width == WIDE_WIDTH:
+            camera = max(0, min(MAX_SCROLL, (core % width) * 16 - 80))
+            checks[-1]['memory'].append([0x749, camera])
+        for button in route(cells, core, exit_cell, width):
             inputs.extend(([at, button], [at + 4, 0]))
             at += 12
         at += 45
@@ -226,7 +270,8 @@ def prove(project, program=None, *, mapper=2):
     for binary, spec in ((base, baseline), (target, extension)):
         replay.run(binary, spec)
     intro, resumed = 100, extension['frames']
-    room_frames = [entry['frame'] for entry in extension['checks'] if entry['label'].endswith('entered')]
+    room_frames = [entry['frame'] for entry in extension['checks']
+                   if entry['label'].endswith('entered') or any(address == 0x749 for address, _ in entry['memory'])]
     frames = (intro, *room_frames, resumed)
     original = mesen_frames(base, baseline, frames, program)
     patched = mesen_frames(target, extension, frames, program)

@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, host_analysis, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
+from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_verification, host_analysis, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
 from .adapters import batman, chase, mitsume, stallar
 from .project import ForgeError, apply_plan
 
@@ -61,6 +61,7 @@ def cli():
         'explain-prg': ('Generate AI observations for a PRG listing', ('rom', 'brief', 'output')),
         'edit-prg': ('Apply length-preserving byte edits to a matching PRG', ('rom', 'plan', 'output')),
         'assemble': ('Assemble official 6502 instructions into a raw binary', ('source', 'output')),
+        'verify-hook': ('Compare a reviewed no-op hook with the original in Mesen', ('rom', 'trace', 'profile', 'output')),
         'scan-host': ('Find observed stage-transition calls and RAM use in Mesen', ('rom', 'trace', 'output')),
         'install-scene': ('Build a BPS patch for a reviewed UxROM, MMC1 or MMC3 scene integration', ('rom', 'scene', 'profile', 'output')),
         'inspect-fds': ('List fwNES disk sides, file blocks and offsets', ('disk',)),
@@ -96,12 +97,17 @@ def cli():
         options.choices[action].add_argument('--count', type=integer, default=42)
         options.choices[action].add_argument('--origin', type=integer)
         options.choices[action].add_argument('--cdl', type=Path)
+    options.choices['disassemble'].add_argument('--mapping', type=Path, help='Use sampled PRG windows from a scan-host report')
+    options.choices['disassemble'].add_argument('--mapping-index', type=int, default=0)
     options.choices['trace'].add_argument('--count', type=integer, default=512)
     options.choices['mesen-trace'].add_argument('--spec', type=Path)
     options.choices['mesen-trace'].add_argument('--mesen', type=Path)
     options.choices['assemble'].add_argument('--origin', type=integer, default=0x8000)
-    options.choices['scan-host'].add_argument('--watch', type=integer, action='append', default=[])
-    for action in ('find-terrain', 'verify-terrain', 'audit-replay', 'scan-host'):
+    options.choices['scan-host'].add_argument('--site', type=integer)
+    options.choices['verify-hook'].add_argument('--settle-frames', type=int, default=0)
+    for action in ('scan-host', 'verify-hook'):
+        options.choices[action].add_argument('--watch', type=integer, action='append', default=[])
+    for action in ('find-terrain', 'verify-terrain', 'audit-replay', 'scan-host', 'verify-hook'):
         command = options.choices[action]
         command.add_argument('--mesen', type=Path)
         command.add_argument('--first-frame', type=int, default=1)
@@ -162,7 +168,17 @@ def cli():
                                                         read_binary(args.payload), args.sha256))
             case 'disassemble' | 'explain-prg':
                 log = read_binary(args.cdl) if args.cdl else None
-                listing = prg.disassemble(read_binary(args.rom), args.offset, args.count, args.origin, log)
+                binary = read_binary(args.rom)
+                mapping = None
+                if args.action == 'disassemble' and args.mapping:
+                    report = read_json(args.mapping)
+                    if report.get('rom_sha256') != rom.inspect(binary).sha256:
+                        raise ForgeError('The scan report was captured from a different ROM revision.')
+                    samples = report.get('observed_prg_windows', [])
+                    if not 0 <= args.mapping_index < len(samples):
+                        raise ForgeError('The scan report has no mapping at this index.')
+                    mapping = [entry.get('prg_offset') for entry in samples[args.mapping_index]['windows']]
+                listing = prg.disassemble(binary, args.offset, args.count, args.origin, log, mapping=mapping)
                 result = (analysis_ai.explain(listing, args.brief.read_text(encoding='utf-8'))
                           if args.action == 'explain-prg' else listing)
                 write_json(args.output, result)
@@ -202,9 +218,15 @@ def cli():
             case 'assemble':
                 source = read_binary(args.source, rom.MAX_ROM).decode('utf-8')
                 args.output.write_bytes(asm.assemble(source, origin=args.origin).code)
+            case 'verify-hook':
+                trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
+                report = hook_verification.verify(read_binary(args.rom), trace, read_json(args.profile), args.mesen,
+                                                  first_frame=args.first_frame, last_frame=args.last_frame, watches=args.watch,
+                                                  settle_frames=args.settle_frames)
+                write_json(args.output, report)
             case 'scan-host':
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
-                report = host_analysis.scan(read_binary(args.rom), trace, args.mesen, watches=args.watch,
+                report = host_analysis.scan(read_binary(args.rom), trace, args.mesen, watches=args.watch, site=args.site,
                                             first_frame=args.first_frame, last_frame=args.last_frame)
                 write_json(args.output, report)
             case 'install-scene':

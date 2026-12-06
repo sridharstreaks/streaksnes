@@ -12,11 +12,11 @@ def entry_address(mapper):
     return 0xa000 if mapper == 4 else 0x8000
 
 
-def mmc1_write(bank):
+def mmc1_write(bank, port=0xe000):
     # Only call in reviewed mode 3 at a serial transaction boundary. The
     # control reset forces mode 3 and preserves mirroring and CHR mode bits.
-    return '\n'.join(('lda #$80', 'sta $e000', f'lda #{bank}', 'sta $e000',
-                      *('lsr a\nsta $e000',) * 4))
+    store = f'sta ${port:04x}'
+    return '\n'.join(('lda #$80', store, f'lda #{bank}', store, *(f'lsr a\n{store}',) * 4))
 
 
 def mmc3_write(selector, bank):
@@ -30,11 +30,14 @@ def install(binary, program, profile):
     if mapper == 2:
         return uxrom.install_scene(binary, program, profile)
     extra = 'prg_ram_disabled' if mapper == 1 else 'bank_select'
-    fields(profile, f'{BASE_FIELDS} {extra}', 'MMC integration profile')
+    padding = ' cave_fill' if isinstance(profile, dict) and 'cave_fill' in profile else ''
+    fields(profile, f'{BASE_FIELDS} {extra}{padding}', 'MMC integration profile')
     if profile['source_sha256'] != cart.sha256:
         raise ForgeError('The integration profile was reviewed for a different ROM revision.')
-    if cart.format != 'iNES' or cart.has_trainer or cart.trailing_bytes:
-        raise ForgeError('MMC scene installation requires a clean iNES cartridge.')
+    standard_header = cart.format == 'iNES' or (
+        cart.format == 'NES 2.0' and cart.submapper == 0 and binary[9] & 15 == 0)
+    if not standard_header or cart.has_trainer or cart.trailing_bytes:
+        raise ForgeError('MMC scene installation requires a clean standard iNES or linear NES 2.0 cartridge.')
     size, fixed_banks, max_banks = (0x4000, 1, 16) if mapper == 1 else (0x2000, 2, 64)
     banks = cart.prg_bytes // size
     if (banks < 2 * fixed_banks or banks * 2 > max_banks or banks & (banks - 1)
@@ -43,7 +46,8 @@ def install(binary, program, profile):
     window = 0x10000 - size
     site, original, cave, resume = (profile[key] for key in ('site', 'original', 'cave', 'resume_bank'))
     if not (type(resume) is int and 0 <= resume < banks
-            and all(type(address) is int and window <= address < 0xfffa for address in (site, original, cave))):
+            and type(original) is int and 0x8000 <= original < 0xfffa
+            and all(type(address) is int and window <= address < 0xfffa for address in (site, cave))):
         raise ForgeError('The integration needs fixed-window addresses and a known original bank.')
     if mapper == 1:
         if type(profile[extra]) is not bool:
@@ -80,4 +84,4 @@ def install(binary, program, profile):
         jmp ${original:04x}
     ''', origin=cave).code
     return prg.install_fixed_call(target, window=window, source_sha256=rom.inspect(target).sha256, site=site,
-                                  original=original, cave=cave, trampoline=trampoline)
+                                  original=original, cave=cave, trampoline=trampoline, cave_fill=profile.get('cave_fill', 255))

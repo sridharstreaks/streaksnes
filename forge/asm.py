@@ -37,7 +37,19 @@ def assemble(source, origin=0x8000, *, prefer_zero_page=True):
         fields = line.split(maxsplit=1)
         op = fields[0]
         operand = ''.join(''.join(fields[1:]).split())
-        if op in ('.byte', '.word'):
+        if op == '.db':
+            op = '.byte'
+        if op in ('.org', '.res'):
+            value, separator, fill = operand.partition(',')
+            try:
+                size = resolve(value, symbols) - pc if op == '.org' else resolve(value, symbols)
+                fill_byte = resolve(fill, symbols) if separator else 0
+            except (KeyError, ValueError) as error:
+                raise ValueError(f'Line {number}: {op} needs known layout values') from error
+            if not 0 <= fill_byte <= 255 or size < 0 or pc + size > 0x10000:
+                raise ValueError(f'Line {number}: invalid {op} range or fill byte')
+            entries.append((number, pc, op, fill_byte, '', size))
+        elif op in ('.byte', '.word'):
             size = (1 if op == '.byte' else 2) * len(operand.split(','))
             entries.append((number, pc, op, operand, '', size))
         else:
@@ -53,6 +65,9 @@ def assemble(source, origin=0x8000, *, prefer_zero_page=True):
     code = bytearray()
     for number, address, op, operand, mode, size in entries:
         try:
+            if op in ('.org', '.res'):
+                code.extend(bytes((operand,)) * size)
+                continue
             if op in ('.byte', '.word'):
                 for item in operand.split(','):
                     code.extend(resolve(item, symbols).to_bytes(1 if op == '.byte' else 2, 'little'))
@@ -107,13 +122,27 @@ def addressing(op, operand, symbols, prefer_zero_page):
     return long, operand
 
 
+ATOM = r'\$[0-9a-f]+|[0-9]+|[a-z_][a-z_0-9]*'
+
+
 def resolve(expression, symbols):
+    expression = ''.join(expression.split())
     if expression.startswith('<'):
         return resolve(expression[1:], symbols) & 255
     if expression.startswith('>'):
         return resolve(expression[1:], symbols) >> 8
-    if expression.startswith('$'):
-        return int(expression[1:], 16)
-    if re.fullmatch(r'\d+', expression):
-        return int(expression)
-    return symbols[expression]
+    if not re.fullmatch(rf'(?:{ATOM})(?:[+-](?:{ATOM}))*', expression):
+        raise ValueError(f'invalid expression {expression!r}')
+    terms = re.split(r'([+-])', expression)
+
+    def value(term):
+        if term.startswith('$'):
+            return int(term[1:], 16)
+        if term.isdecimal():
+            return int(term)
+        return symbols[term]
+
+    result = value(terms[0])
+    for sign, term in zip(terms[1::2], terms[2::2]):
+        result += (1 if sign == '+' else -1) * value(term)
+    return result

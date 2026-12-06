@@ -6,6 +6,7 @@ frame_image:
     sta $2006
     lda #0
     sta $2006
+upload_image:
     ldx #4
 image_page:
     ldy #0

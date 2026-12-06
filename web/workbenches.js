@@ -467,7 +467,9 @@ benchFile('host-replay', 'host-status', async file => {
           await readCode(linearInput());
           $('prg-title').scrollIntoView({block: 'nearest'});
         }));
-      row.append(action, ' Frame ' + call.first_call_frame + ' · ' + call.peak_ppu_data_writes +
+      const state = call.entry_states?.[0];
+      const bank = call.stable_resume_state ? ' · Bank ' + state.resume_bank : ' · Bank state needs review';
+      row.append(action, ' Frame ' + call.first_call_frame + bank + ' · ' + call.peak_ppu_data_writes +
         ' PPU writes · ' + call.peak_watched_changes + ' watched RAM changes');
       return row;
     }));
