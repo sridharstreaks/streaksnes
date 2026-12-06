@@ -167,6 +167,8 @@ The ZIP includes the built base cartridge and extension patch under `examples/ca
 
 `python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Relay Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).
 
+Use `prove-interlude` for the independent story demo with A/B route choices, and `verify-corpus` for replay-bound compatibility testing. See the [compatibility matrix](examples/embedded/compatibility.md). The Mesen CI job uses a checksummed Mesen Community Edition 2.2.1 Linux release.
+
 ### Edit an existing build
 
 Open the included `signal-below.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00CF` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the packaged base cartridge.

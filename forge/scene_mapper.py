@@ -7,8 +7,8 @@ BASE_FIELDS = 'source_sha256 site original cave resume_bank'
 
 
 def entry_address(mapper):
-    if mapper not in (1, 2, 4):
-        raise ForgeError('Scene installation supports iNES mappers 1, 2 and 4.')
+    if mapper not in (1, 2, 3, 4, 7):
+        raise ForgeError('Scene installation supports mappers 1, 2, 3, 4 and 7.')
     return 0xa000 if mapper == 4 else 0x8000
 
 
@@ -27,10 +27,12 @@ def install(binary, program, profile):
     cart = rom.inspect(binary)
     mapper = cart.mapper
     entry = entry_address(mapper)
+    if mapper in (3, 7) or (mapper in (1, 4) and isinstance(profile, dict) and 'scene_address' in profile):
+        return install_in_bank(binary, program, profile, cart)
     if mapper == 2:
         return uxrom.install_scene(binary, program, profile)
     extra = 'prg_ram_disabled' if mapper == 1 else 'bank_select'
-    padding = ' cave_fill' if isinstance(profile, dict) and 'cave_fill' in profile else ''
+    padding = ''.join(f' {key}' for key in ('cave_fill', 'hook') if isinstance(profile, dict) and key in profile)
     fields(profile, f'{BASE_FIELDS} {extra}{padding}', 'MMC integration profile')
     if profile['source_sha256'] != cart.sha256:
         raise ForgeError('The integration profile was reviewed for a different ROM revision.')
@@ -65,6 +67,8 @@ def install(binary, program, profile):
     old_prg = prg.prg_bytes(binary, cart)
     fixed = old_prg[-fixed_banks * size:]
     target = bytes(header) + old_prg + program.ljust(len(old_prg) - len(fixed), b'\xff') + fixed + binary[cart.chr_offset:]
+    hook = profile.get('hook', 'jsr')
+    tail = prg.transfer_tail(old_prg, cart.prg_bytes - 0x10000 + site, original, hook)
     trampoline = asm.assemble(f'''
         php
         pha
@@ -81,7 +85,60 @@ def install(binary, program, profile):
         tax
         pla
         plp
-        jmp ${original:04x}
+        {tail}
     ''', origin=cave).code
     return prg.install_fixed_call(target, window=window, source_sha256=rom.inspect(target).sha256, site=site,
-                                  original=original, cave=cave, trampoline=trampoline, cave_fill=profile.get('cave_fill', 255))
+                                  original=original, cave=cave, trampoline=trampoline, cave_fill=profile.get('cave_fill', 255), hook=hook)
+
+
+def install_in_bank(binary, program, profile, cart):
+    optional = ''.join(f' {key}' for key in ('cave_fill', 'hook') if isinstance(profile, dict) and key in profile)
+    mapper_field = {1: ' prg_ram_disabled', 4: ' bank_select'}.get(cart.mapper, '')
+    fields(profile, f'{BASE_FIELDS} scene_address{mapper_field}{optional}', 'In-bank integration profile')
+    if profile['source_sha256'] != cart.sha256:
+        raise ForgeError('The integration profile was reviewed for a different ROM revision.')
+    if cart.has_trainer or cart.trailing_bytes or cart.format not in ('iNES', 'NES 2.0'):
+        raise ForgeError('In-bank scenes require a clean cartridge.')
+    bank, site, original, cave, entry = (profile[key] for key in ('resume_bank', 'site', 'original', 'cave', 'scene_address'))
+    window = {1: 0xc000, 4: 0xe000}.get(cart.mapper, 0x8000)
+    alignment = 0x10000 - window
+    if (cart.prg_bytes < alignment or cart.prg_bytes % alignment
+            or (cart.mapper == 3 and (cart.prg_bytes != 0x8000 or cart.chr_bytes < 0x2000))
+            or (cart.mapper == 7 and (cart.chr_bytes != 0 or cart.prg_bytes > 0x40000))
+            or type(bank) is not int or not 0 <= bank < cart.prg_bytes // alignment
+            or type(original) is not int or not 0x8000 <= original < 0xfffa
+            or not all(type(address) is int and window <= address < 0xfffa for address in (site, cave, entry))
+            or not 1 <= len(program) <= min(0x5000, alignment)):
+        raise ForgeError('Supply reviewed hook and scene addresses inside the same PRG window.')
+    bank_offset = bank * alignment if window == 0x8000 else cart.prg_bytes - alignment
+    hook = profile.get('hook', 'jsr')
+    tail = prg.transfer_tail(prg.prg_bytes(binary, cart), bank_offset + site - window, original, hook)
+    trampoline = asm.assemble(f"""
+        php
+        pha
+        txa
+        pha
+        tya
+        pha
+        jsr ${entry:04x}
+        pla
+        tay
+        pla
+        tax
+        pla
+        plp
+        {tail}
+    """, origin=cave).code
+    return prg.install_transfer(binary, window=window, bank_offset=bank_offset,
+                                source_sha256=cart.sha256, site=site, original=original, cave=cave,
+                                trampoline=trampoline, cave_fill=profile.get('cave_fill', 255), hook=hook,
+                                scene=(entry, program))
+
+
+def locations(cart, profile):
+    """Return physical site offset, scene entry and physical scene offset for a proof."""
+    if 'scene_address' in profile:
+        entry = profile['scene_address']
+        base = profile['resume_bank'] * 0x8000 - 0x8000 if cart.mapper in (3, 7) else cart.prg_bytes - 0x10000
+        return base + profile['site'], entry, base + entry
+    return cart.prg_bytes - 0x10000 + profile['site'], entry_address(cart.mapper), cart.prg_bytes

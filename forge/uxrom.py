@@ -55,7 +55,7 @@ def bank_select_addresses(binary, cart, *, excluded=()):
 
 def install_scene(binary, program, profile):
     """Install a reviewed fixed-bank call for an RTS-terminated scene at $8000."""
-    padding = ' cave_fill' if isinstance(profile, dict) and 'cave_fill' in profile else ''
+    padding = ''.join(f' {key}' for key in ('cave_fill', 'hook') if isinstance(profile, dict) and key in profile)
     fields(profile, 'source_sha256 site original cave resume_bank' + padding, 'UxROM integration profile')
     cart = rom.inspect(binary)
     if profile['source_sha256'] != cart.sha256:
@@ -70,6 +70,9 @@ def install_scene(binary, program, profile):
     selectors = bank_select_addresses(expanded, expanded_cart, excluded=((site, site + 3), (cave, cave + 256)))
     if stage_bank not in selectors or resume not in selectors:
         raise ForgeError('The fixed bank has no matching bus-conflict-safe selector bytes for this scene.')
+    hook = profile.get('hook', 'jsr')
+    tail = prg.transfer_tail(prg.prg_bytes(expanded, expanded_cart),
+                             address_to_offset(expanded_cart, site), original, hook)
     trampoline = asm.assemble(f'''
         php
         pha
@@ -88,13 +91,13 @@ def install_scene(binary, program, profile):
         tax
         pla
         plp
-        jmp ${original:04x}
+        {tail}
     ''', origin=cave).code
     return install_call(expanded, source_sha256=expanded_cart.sha256, site=site, original=original,
-                        cave=cave, trampoline=trampoline, cave_fill=profile.get('cave_fill', 255))
+                        cave=cave, trampoline=trampoline, cave_fill=profile.get('cave_fill', 255), hook=hook)
 
 
-def install_call(binary, *, source_sha256, site, original, cave, trampoline, cave_fill=255):
+def install_call(binary, *, source_sha256, site, original, cave, trampoline, cave_fill=255, hook='jsr'):
     count(rom.inspect(binary))
     return prg.install_fixed_call(binary, window=0xc000, source_sha256=source_sha256, site=site,
-                                  original=original, cave=cave, trampoline=trampoline, cave_fill=cave_fill)
+                                  original=original, cave=cave, trampoline=trampoline, cave_fill=cave_fill, hook=hook)

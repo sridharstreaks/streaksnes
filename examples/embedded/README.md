@@ -11,6 +11,17 @@ Use mapper 1 for MMC1, 2 for UxROM, or 4 for MMC3. The command requires Python, 
 
 To author a different route, edit a copy of [the room project](relay-switchroom.json) and use `--stage`. Each 12×10 or 24×10 room has a single core, an optional on-screen `message`, and an optional horizontal `patrol` on floor cells. A `dialogue` array can include up to six `{speaker, line}` pages. Put the spawn of a wide room in columns 0–5 so the opening is visible. Wide rooms use two adjacent nametables and a horizontal camera. The project needs a completion route outside the patrol lane so the generated replay can clear it with any patrol timing. All rooms fit in one PRG bank. Their structure, route, and cartridge are checked locally with zero AI calls.
 
+## Story interlude
+
+```sh
+python3 -m forge prove-interlude interlude-proof --mapper 2 --mesen /path/to/Mesen
+python3 -m forge assemble-interlude examples/embedded/interlude-example.json story.bin --origin 0x8000
+```
+
+The proof uses A to advance dialogue and A or B to choose a route on the last page. The scene writes a stage ID into the host's reserved RAM byte. The original host reads it after the detour and displays the chosen route. The proof exercises both outcomes on MMC1, UxROM, CNROM, MMC3 and AxROM.
+
+For another game, supply the host's resident pattern-table-0 font tile IDs, four palette indices, three consecutive zero-page bytes, and the host-owned stage-result byte. Let the host redraw and restore its PPU state after the interlude. A scrolling room project can also set `next_stage` with `address` and `id` to return a stage ID when the level is cleared. Signal Depot's demonstration accepts IDs 1 and 2 at address 1872 ($0750).
+
 ## Reviewing another ROM
 
 In **ROM Lab → Mesen runtime trace → Find stage transitions**, load a version 2 Studio replay that crosses a stage boundary. Narrow the capture to the transition frames. Add a stage RAM address when you have one. The equivalent command is:
@@ -19,7 +30,7 @@ In **ROM Lab → Mesen runtime trace → Find stage transitions**, load a versio
 python3 -m forge scan-host original.nes transition.json report.json --first-frame 300 --last-frame 650
 ```
 
-The report includes executed JSRs with observed returns, their physical PRG offsets, PPU data writes, optional watched RAM changes, and RAM use. Each candidate includes the mapper state observed at its executions, including the active bank, MMC1 PRG mode and serial latch, or MMC3 bank-select byte. The report also includes read-only JMP, indirect JMP and RTS targets. Only JSR candidates can be installed. Use `disassemble --mapping report.json --mapping-index 0` to decode a physical PRG offset in a sampled mapper configuration. These are candidates for review. Confirm storage ownership across the host's broader play and resources, including NMI, IRQ, audio, PPU, OAM, CHR, zero page and the CPU stack. A blank-looking PRG span or a quiet RAM span in one replay needs independent review before reuse.
+The report includes executed JSRs with observed returns, their physical PRG offsets, PPU data writes, optional watched RAM changes, and RAM use. Each candidate includes the mapper state observed at its executions, including the active bank, MMC1 PRG mode and serial latch, or MMC3 bank-select byte. The report includes JMP, indirect JMP and RTS targets. Repeat the scan with `--site` to record mapper state at a specific transfer. MMC1 sites with a partial serial write are marked ineligible during the scan. Use `disassemble --mapping report.json --mapping-index 0` to decode a physical PRG offset in a sampled mapper configuration. These are candidates for review. Confirm storage ownership across the host's broader play and resources, including NMI, IRQ, audio, PPU, OAM, CHR, zero page and the CPU stack. A blank-looking PRG span or a quiet RAM span in one replay needs independent review before reuse.
 
 Once those checks identify a reviewed call, write the integration profile and assemble the scene for its mapper's entry address:
 
@@ -37,7 +48,11 @@ python3 -m forge install-scene original.nes scene.bin reviewed.json extension.bp
 
 `verify-hook` runs the original and an RTS-only detour from cold boot. It requires a stable observed bank and mapper configuration at the site, then compares rendered frames, ordered PPU and OAM-DMA writes, hook counts, and any `--watch` RAM bytes. Strict pixel comparison is the default. An explicit `--settle-frames 1` allows pixel differences on the hook frame and records them in the report. The replay establishes parity only for the tested window and inputs.
 
-All profiles also contain `source_sha256`, `site`, `original` (the original JSR target), and `cave` (the start of a reviewed padding span). Addresses are JSON integers. Padding defaults to $FF. Use `"cave_fill": 0` for a reviewed zero-filled span. Standard linear NES 2.0 headers are accepted for MMC1 and MMC3. The installer validates the hash, the JSR, overlap, available bank space, and the cartridge layout. It doubles PRG while preserving original bank indices, the mapper's final fixed banks, and CHR ROM bytes. The scene returns with RTS, after which the trampoline restores CPU registers and the bank state, then invokes the original call.
+All profiles also contain `source_sha256`, `site`, `original` (the observed target), and `cave` (the start of a reviewed padding span). Addresses are JSON integers. Padding defaults to $FF. Use `"cave_fill": 0` for a reviewed zero-filled span. Standard linear NES 2.0 headers are accepted for MMC1 and MMC3. The installer validates the hash, the reviewed instruction, overlap, available space, and cartridge layout.
+
+Set `hook` to `jsr` (default), `jmp`, `jmp-indirect`, or `rts`. An indirect jump keeps its original pointer operand. An RTS site needs two reviewed contiguous padding bytes and the trampoline performs the original stack-based return. The verifier requires a single observed target for the selected replay window.
+
+CNROM and AxROM use a reviewed resident `scene_address` in the same 32 KiB bank and leave PRG size and mapper registers alone. `resume_bank` is zero for CNROM and the observed active bank for AxROM. MMC1 and MMC3 can also use `scene_address` in their fixed terminal window to avoid expanding the cartridge. Omit it to use the expansion layout in the table. The expanded layout preserves original bank indices, fixed banks, and CHR ROM bytes. The scene returns with RTS, after which the trampoline restores CPU registers and the bank state, then resumes the original transfer.
 
 Supply a scene built for the host's graphics and memory. Signal Depot owns a reserved CHR RAM tile set, suspends interrupts throughout the scene, and redraws its original screen after the return. Another host needs its own reviewed RAM and graphics handoff before it can use this installer. Keep interrupts that depend on the replaced PRG window or device state inactive during the detour. Run a cold-boot regression before distributing a patch. Physical cartridge and flash-cart verification are pending.
 

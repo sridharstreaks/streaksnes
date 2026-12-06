@@ -103,14 +103,18 @@ emu.addMemoryCallback(function(address, value)
             pending = {pc = address, at = -1, target = emu.read16(address + 1, debug),
                        frame = frame + 1, ppu = 0, ram = 0}
         end
-    elseif siteFilter < 0 and (value == 0x4c or value == 0x6c) then
+    elseif (siteFilter < 0 or address == siteFilter) and (value == 0x4c or value == 0x6c) then
         local at = offset(address)
         if at >= 0 and address <= 0xfffd and offset(address + 2) == at + 2 then
+            if address == siteFilter then callState(address, at) end
             transfer = {value, address, at, frame + 1}
         end
     elseif value == 0x60 then
         local at = offset(address)
-        if siteFilter < 0 and at >= 0 then transfer = {value, address, at, frame + 1} end
+        if (siteFilter < 0 or address == siteFilter) and at >= 0 then
+            if address == siteFilter then callState(address, at) end
+            transfer = {value, address, at, frame + 1}
+        end
         local call = calls[#calls]
         if call and not call.interrupt then
             calls[#calls] = nil

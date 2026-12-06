@@ -17,9 +17,15 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
     site = profile['site']
     scan = host_analysis.scan(binary, trace, program, first_frame=window.first, last_frame=window.last,
                               watches=watches, site=site)
-    candidates = [row for row in scan['candidates'] if row['cpu_address'] == site]
-    if len(candidates) != 1 or not candidates[0]['fixed_window'] or not candidates[0]['stable_resume_state']:
-        raise ForgeError('The replay needs a returning fixed-window call with one observed resume state.')
+    hook = profile.get('hook', 'jsr')
+    if hook == 'jsr':
+        candidates = [row for row in scan['candidates'] if row['cpu_address'] == site]
+    else:
+        kind = {'jmp': 'JMP', 'jmp-indirect': 'JMP indirect', 'rts': 'RTS'}[hook]
+        candidates = [row for row in scan['observed_transfers'] if row['cpu_address'] == site and row['kind'] == kind]
+    if (len(candidates) != 1 or not (candidates[0]['fixed_window'] or candidates[0]['in_bank_window'])
+            or not candidates[0]['stable_resume_state']):
+        raise ForgeError('The replay needs a reviewed transfer with one observed resume state.')
     candidate = candidates[0]
     if candidate['target_cpu_address'] != profile['original']:
         raise ForgeError('The observed call target differs from the profile.')
@@ -31,9 +37,11 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
             raise ForgeError('MMC1 requires mode 3, an empty serial latch, and the observed PRG RAM flag.')
         if cart.mapper == 4 and state['mmc3_bank_select'] != profile['bank_select']:
             raise ForgeError('The profile MMC3 bank-select byte differs from the replay.')
-    original, original_hits, _ = capture(binary, cart, window, site, watches, program, -1)
-    patched, patched_hits, scenes = capture(target, rom.inspect(target), window, site, watches, program,
-                                            cart.prg_bytes)
+    original_offset, entry, scene_offset = scene_mapper.locations(cart, profile)
+    expanded = rom.inspect(target)
+    patched_offset, _, _ = scene_mapper.locations(expanded, profile)
+    original, original_hits, _ = capture(binary, window, site, watches, program, original_offset, entry, -1)
+    patched, patched_hits, scenes = capture(target, window, site, watches, program, patched_offset, entry, scene_offset)
     scanned_hits = sum(state['observed_calls'] for state in candidate['entry_states'])
     if not (scanned_hits == original_hits == patched_hits == scenes and scenes > 0):
         raise ForgeError(f'Hook hit counts differ (scan {scanned_hits}, original {original_hits}, patched {patched_hits}, scene {scenes}).')
@@ -55,11 +63,10 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
             'settle_frames': settle_frames, 'video_differences_within_settle_window': video_differences}
 
 
-def capture(binary, cart, window, site, watches, program, scene_offset):
-    site_offset = site + cart.prg_bytes - 0x10000
+def capture(binary, window, site, watches, program, site_offset, entry, scene_offset):
     config = '\n'.join((
         f'local firstFrame, lastFrame, site = {window.first}, {window.last}, {site}',
-        f'local siteOffset, sceneAddress, sceneOffset = {site_offset}, {scene_mapper.entry_address(cart.mapper)}, {scene_offset}',
+        f'local siteOffset, sceneAddress, sceneOffset = {site_offset}, {entry}, {scene_offset}',
         'local inputs = ' + mesen.lua_inputs(window.inputs),
         'local watches = {' + ','.join(map(str, watches)) + '}',
     ))

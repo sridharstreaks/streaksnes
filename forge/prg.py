@@ -258,8 +258,36 @@ def edit(data, plan):
     return bytes(updated)
 
 
-def install_fixed_call(binary, *, window, source_sha256, site, original, cave, trampoline, cave_fill=255):
-    """Patch a reviewed JSR in the terminal fixed window of a supported mapper."""
+TRANSFER_OPS = {'jsr': 0x20, 'jmp': 0x4c, 'jmp-indirect': 0x6c, 'rts': 0x60}
+
+
+def transfer_tail(payload, offset, original, hook):
+    if not isinstance(hook, str) or hook not in TRANSFER_OPS:
+        raise ForgeError('Choose jsr, jmp, jmp-indirect, or rts for the reviewed hook.')
+    data = payload[offset:offset + 3]
+    if len(data) != 3 or data[0] != TRANSFER_OPS[hook]:
+        raise ForgeError(f'The reviewed hook site no longer contains its expected {hook.upper()}.')
+    operand = int.from_bytes(data[1:], 'little')
+    if hook in ('jsr', 'jmp') and operand != original:
+        raise ForgeError(f'The reviewed hook site no longer contains its expected {hook.upper()} target.')
+    if hook == 'rts':
+        if data[1:] not in (b'\xff\xff', b'\x00\x00'):
+            raise ForgeError('An RTS hook requires two reviewed padding bytes immediately after the instruction.')
+        return 'rts'
+    if hook == 'jmp-indirect':
+        return f'jmp (${operand:04x})'
+    return f'jmp ${original:04x}'
+
+
+def install_fixed_call(binary, *, window, source_sha256, site, original, cave, trampoline, cave_fill=255,
+                       hook='jsr'):
+    return install_transfer(binary, window=window, source_sha256=source_sha256, site=site,
+                            original=original, cave=cave, trampoline=trampoline, cave_fill=cave_fill, hook=hook)
+
+
+def install_transfer(binary, *, window, source_sha256, site, original, cave, trampoline, cave_fill=255,
+                     hook='jsr', bank_offset=None, scene=None):
+    """Preserve instruction operands and patch only reviewed PRG padding."""
     cart = inspect(binary)
     if source_sha256 != cart.sha256:
         raise ForgeError('The hook was reviewed for a different ROM revision.')
@@ -268,18 +296,29 @@ def install_fixed_call(binary, *, window, source_sha256, site, original, cave, t
             and (site + 3 <= cave or cave + len(trampoline) <= site)
             and not (site <= original < site + 3 or cave <= original < cave + len(trampoline))):
         raise ForgeError('The reviewed call site, original call target and trampoline must be disjoint and outside the vectors.')
-    payload = prg_bytes(binary, cart)
-    site_offset, cave_offset = (cart.prg_bytes - 0x10000 + address for address in (site, cave))
-    instruction = decode(payload, cart.prg_offset, site_offset, site, 'reviewed call', 3)
-    if instruction.mnemonic != 'JSR' or instruction.size != 3 or instruction.target != original:
-        raise ForgeError('The reviewed hook site no longer contains its expected JSR.')
-    replacing = payload[cave_offset:cave_offset + len(trampoline)]
     if type(cave_fill) is not int or cave_fill not in (0, 255):
         raise ForgeError('Reviewed trampoline padding must be $00 or $FF.')
-    if replacing != bytes((cave_fill,)) * len(trampoline):
-        raise ForgeError('The reviewed trampoline space is occupied.')
-    return edit(binary, {'source_sha256': source_sha256, 'edits': [
-        {'offset': site_offset, 'before': payload[site_offset:site_offset + 3].hex(),
-         'after': (b'\x20' + cave.to_bytes(2, 'little')).hex()},
-        {'offset': cave_offset, 'before': replacing.hex(), 'after': trampoline.hex()},
-    ]})
+    start = cart.prg_bytes - (0x10000 - window) if bank_offset is None else bank_offset
+    site_offset, cave_offset = (start + address - window for address in (site, cave))
+    payload = prg_bytes(binary, cart)
+    transfer_tail(payload, site_offset, original, hook)
+    opcode = TRANSFER_OPS['jsr' if hook == 'jsr' else 'jmp']
+    edits = [{'offset': site_offset, 'before': payload[site_offset:site_offset + 3].hex(),
+              'after': (bytes([opcode]) + cave.to_bytes(2, 'little')).hex()}]
+
+    def place(offset, code):
+        before = payload[offset:offset + len(code)]
+        if before != bytes((cave_fill,)) * len(code):
+            raise ForgeError('The reviewed trampoline or scene space is occupied.')
+        for relative in range(0, len(code), 256):
+            edits.append({'offset': offset + relative, 'before': before[relative:relative + 256].hex(),
+                          'after': code[relative:relative + 256].hex()})
+
+    place(cave_offset, trampoline)
+    if scene is not None:
+        address, code = scene
+        if not (window <= address <= 0xfffa - len(code) and len(code)
+                and not address <= original < address + len(code)):
+            raise ForgeError('The in-bank scene must fit inside the reviewed PRG window.')
+        place(start + address - window, code)
+    return edit(binary, {'source_sha256': source_sha256, 'edits': edits})
