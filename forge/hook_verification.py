@@ -1,0 +1,94 @@
+"""Require replay parity after an observed host call takes a no-op scene detour."""
+
+import re
+
+from . import host_analysis, mesen, rom, scene_mapper, terrain
+from .project import ForgeError
+
+SCRIPT = mesen.SCRIPT.with_name('mesen-verify-hook.lua')
+
+
+def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=None, watches=(), settle_frames=0):
+    if type(settle_frames) is not int or not 0 <= settle_frames <= 3:
+        raise ForgeError('Allow zero to three hook frames for video settling.')
+    cart = rom.inspect(binary)
+    window = terrain.replay_window(cart, trace, first_frame, last_frame)
+    target = scene_mapper.install(binary, b'\x60', profile)
+    site = profile['site']
+    scan = host_analysis.scan(binary, trace, program, first_frame=window.first, last_frame=window.last,
+                              watches=watches, site=site)
+    candidates = [row for row in scan['candidates'] if row['cpu_address'] == site]
+    if len(candidates) != 1 or not candidates[0]['fixed_window'] or not candidates[0]['stable_resume_state']:
+        raise ForgeError('The replay needs a returning fixed-window call with one observed resume state.')
+    candidate = candidates[0]
+    if candidate['target_cpu_address'] != profile['original']:
+        raise ForgeError('The observed call target differs from the profile.')
+    for state in candidate['entry_states']:
+        if state['resume_bank'] != profile['resume_bank']:
+            raise ForgeError('The profile resume bank differs from the replay.')
+        if cart.mapper == 1 and (state['mmc1_mode'] != 3 or state['mmc1_shift_count'] != 0
+                                 or state['prg_ram_disabled'] != profile['prg_ram_disabled']):
+            raise ForgeError('MMC1 requires mode 3, an empty serial latch, and the observed PRG RAM flag.')
+        if cart.mapper == 4 and state['mmc3_bank_select'] != profile['bank_select']:
+            raise ForgeError('The profile MMC3 bank-select byte differs from the replay.')
+    original, original_hits, _ = capture(binary, cart, window, site, watches, program, -1)
+    patched, patched_hits, scenes = capture(target, rom.inspect(target), window, site, watches, program,
+                                            cart.prg_bytes)
+    scanned_hits = sum(state['observed_calls'] for state in candidate['entry_states'])
+    if not (scanned_hits == original_hits == patched_hits == scenes and scenes > 0):
+        raise ForgeError(f'Hook hit counts differ (scan {scanned_hits}, original {original_hits}, patched {patched_hits}, scene {scenes}).')
+    allowed_until, video_differences = -1, []
+    for index, (baseline, edited) in enumerate(zip(original, patched)):
+        frame = window.first + index
+        if baseline[3] and settle_frames:
+            allowed_until = frame + settle_frames - 1
+        if baseline[1:] != edited[1:]:
+            raise ForgeError(f'No-op hook changed video register writes, watched RAM, or hook timing at frame {frame}.')
+        if baseline[0] != edited[0]:
+            if frame > allowed_until:
+                raise ForgeError(f'No-op hook changed rendered pixels at frame {frame}.')
+            video_differences.append(frame)
+    return {'status': 'verified-for-replay', 'mapper': cart.mapper, 'source_sha256': cart.sha256,
+            'first_frame': window.first, 'last_frame': window.last, 'observed_scene_entries': scenes,
+            'screen_register_writes': sum(row[2] for row in original), 'compared_frames': len(original),
+            'watched_ram_addresses': list(watches), 'entry_states': candidate['entry_states'],
+            'settle_frames': settle_frames, 'video_differences_within_settle_window': video_differences}
+
+
+def capture(binary, cart, window, site, watches, program, scene_offset):
+    site_offset = site + cart.prg_bytes - 0x10000
+    config = '\n'.join((
+        f'local firstFrame, lastFrame, site = {window.first}, {window.last}, {site}',
+        f'local siteOffset, sceneAddress, sceneOffset = {site_offset}, {scene_mapper.entry_address(cart.mapper)}, {scene_offset}',
+        'local inputs = ' + mesen.lua_inputs(window.inputs),
+        'local watches = {' + ','.join(map(str, watches)) + '}',
+    ))
+    output = mesen.run_script(binary, config + '\n' + SCRIPT.read_text(encoding='utf-8'), program)
+    frames, complete = [], None
+    try:
+        for row in output.splitlines():
+            if not row.startswith('HOOK '):
+                continue
+            _, kind, *values = row.split()
+            if complete is not None:
+                raise ValueError()
+            if kind == 'frame':
+                frame, video, writes, count, hits, ram = values
+                if (int(frame) != window.first + len(frames) or int(frame) > window.last
+                        or not all(re.fullmatch('[0-9a-f]{16}', value) for value in (video, writes))
+                        or min(int(count), int(hits)) < 0 or (watches and not re.fullmatch(f'[0-9a-f]{{{2 * len(watches)}}}', ram))
+                        or (not watches and ram != '-')):
+                    raise ValueError()
+                frames.append((video, writes, int(count), int(hits), ram))
+            elif kind == 'complete':
+                hits, scenes = map(int, values)
+                if min(hits, scenes) < 0:
+                    raise ValueError()
+                complete = hits, scenes
+            else:
+                raise ValueError()
+    except ValueError as error:
+        raise ForgeError('Mesen returned malformed hook verification output.') from error
+    if complete is None or len(frames) != window.last - window.first + 1:
+        raise ForgeError('Mesen did not finish hook verification.')
+    return frames, *complete

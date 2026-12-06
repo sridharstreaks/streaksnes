@@ -27,3 +27,30 @@ jobs:
         run: |
           streaksnes --help
           python -c 'from forge import embedded, replay, server; assert embedded.STAGE.is_file(); assert replay.RUNNER.is_file(); assert (server.ROOT / "web/vendor/jsnes.js").is_file()'
+
+  mesen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned Mesen 2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/mesen.zip" https://github.com/SourMesen/Mesen2/releases/download/2.1.1/Mesen_2.1.1_Linux_x64.zip
+          echo "7a9947575cc198209f743fef83fb2b702b786ea705506bdf3f2aea01ab7c1ce9  $RUNNER_TEMP/mesen.zip" | sha256sum --check
+          unzip "$RUNNER_TEMP/mesen.zip" -d "$RUNNER_TEMP/mesen"
+          chmod +x "$RUNNER_TEMP/mesen/Mesen"
+          echo "STREAKSNES_MESEN=$RUNNER_TEMP/mesen/Mesen" >> "$GITHUB_ENV"
+      - name: Verify no-op hook parity and mapper state
+        run: python -m unittest discover -s tests -p test_hook_verification.py -v
+      - name: Verify all three embedded scene builds
+        run: |
+          for mapper in 1 2 4; do
+            python -m forge prove-embedded "$RUNNER_TEMP/proof-$mapper" --mapper "$mapper"
+          done

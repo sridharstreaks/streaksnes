@@ -4,7 +4,15 @@ local buttons = {"a", "b", "select", "start", "up", "down", "left", "right"}
 local cpu, debug, prg = emu.memType.nesMemory, emu.memType.nesDebug, emu.memType.nesPrgRom
 local calls, pending, returning = {}, nil, nil
 local reads, writes, changes, reports = {}, {}, {}, {}
-local reportCount, capped = 0, false
+local reportCount, stateCount, transferCount, capped = 0, 0, 0, false
+local states, transfers, transfer = {}, {}, nil
+
+local function boundedAdd(records, key, row, count)
+    if records[key] then return count end
+    if count >= limit then capped = true; return count end
+    records[key] = row
+    return count + 1
+end
 local watched = {}
 for _, address in ipairs(watches) do watched[address] = true end
 
@@ -13,12 +21,42 @@ local function offset(address)
     return result.memType == prg and result.address or -1
 end
 
+local function callState(address, at)
+    local mode, shift, wram, select = -1, -1, -1, -1
+    if mapper == 1 or mapper == 4 then
+        local current = emu.getState()
+        if mapper == 1 then
+            local prgMode, slot = current["mapper.prgMode"], current["mapper.slotSelect"]
+            if type(prgMode) == "boolean" and type(slot) == "boolean" then
+                mode = (prgMode and 2 or 0) | (slot and 1 or 0)
+            end
+            shift = current["mapper.shiftCount"] or -1
+            if type(current["mapper.wramDisable"]) == "boolean" then
+                wram = current["mapper.wramDisable"] and 1 or 0
+            end
+        else
+            select = current["mapper.reg8000"] or -1
+        end
+    end
+    local row = {address, at, offset(0x8000), offset(0xa000), offset(0xc000), offset(0xe000),
+                 mode, shift, wram, select}
+    local key = table.concat(row, ":")
+    row[11], row[12], row[13] = frame + 1, frame + 1, 0
+    stateCount = boundedAdd(states, key, row, stateCount)
+    local entry = states[key]
+    if entry then
+        entry[12] = frame + 1
+        entry[13] = entry[13] + 1
+    end
+end
+
 local function capture()
     return frame + 1 >= firstFrame and frame < lastFrame
 end
 
 local function save(call)
-    if not call or (call.ppu == 0 and call.ram == 0) then return end
+    if not call or (siteFilter >= 0 and call.pc ~= siteFilter)
+            or (siteFilter < 0 and call.ppu == 0 and call.ram == 0) then return end
     local key = table.concat({call.pc, call.at, call.target, call.destination}, ":")
     local entry = reports[key]
     if not entry then
@@ -35,6 +73,15 @@ end
 
 emu.addMemoryCallback(function(address, value)
     if not capture() then return end
+    if transfer then
+        local dest = offset(address)
+        if dest >= 0 then
+            local row = {transfer[1], transfer[2], transfer[3], address, dest, transfer[4]}
+            local key = table.concat({table.unpack(row, 1, 5)}, ":")
+            transferCount = boundedAdd(transfers, key, row, transferCount)
+        end
+        transfer = nil
+    end
     if returning then
         if address == returning.pc + 3 and offset(address) == returning.at + 3 then save(returning) end
         returning = nil
@@ -49,13 +96,21 @@ emu.addMemoryCallback(function(address, value)
     if value == 0x20 and address <= 0xfffc then
         local at = offset(address)
         if at >= 0 and offset(address + 2) == at + 2 then
+            if siteFilter < 0 or address == siteFilter then callState(address, at) end
             pending = {pc = address, at = at, target = emu.read16(address + 1, debug),
                        frame = frame + 1, ppu = 0, ram = 0}
         else
             pending = {pc = address, at = -1, target = emu.read16(address + 1, debug),
                        frame = frame + 1, ppu = 0, ram = 0}
         end
+    elseif siteFilter < 0 and (value == 0x4c or value == 0x6c) then
+        local at = offset(address)
+        if at >= 0 and address <= 0xfffd and offset(address + 2) == at + 2 then
+            transfer = {value, address, at, frame + 1}
+        end
     elseif value == 0x60 then
+        local at = offset(address)
+        if siteFilter < 0 and at >= 0 then transfer = {value, address, at, frame + 1} end
         local call = calls[#calls]
         if call and not call.interrupt then
             calls[#calls] = nil
@@ -71,7 +126,7 @@ end, emu.callbackType.exec, 0, 0xffff)
 
 local function interrupt()
     if capture() then
-        pending, returning = nil, nil
+        pending, returning, transfer = nil, nil, nil
         calls[#calls + 1] = {interrupt = true}
     end
 end
@@ -125,7 +180,7 @@ end, emu.eventType.inputPolled)
 
 emu.addEventCallback(function()
     frame = frame + 1
-    if frame < firstFrame then return end
+    if frame < firstFrame or frame > lastFrame then return end
     if frame == firstFrame or frame == lastFrame or (frame - firstFrame) % 8 == 0 then
         print(string.format("HOST windows %d %d %d %d %d", frame,
               offset(0x8000), offset(0xa000), offset(0xc000), offset(0xe000)))
@@ -137,6 +192,8 @@ emu.addEventCallback(function()
     end
     print("HOST ram " .. table.concat(ram))
     for address, count in pairs(changes) do print(string.format("HOST change %d %d", address, count)) end
+    for _, row in pairs(states) do print("HOST state " .. table.concat(row, " ")) end
+    for _, row in pairs(transfers) do print("HOST transfer " .. table.concat(row, " ")) end
     for _, entry in pairs(reports) do print("HOST call " .. table.concat(entry, " ")) end
     print(string.format("HOST complete %d %d", frame, capped and 1 or 0))
     emu.stop(0)

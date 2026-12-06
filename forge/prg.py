@@ -60,6 +60,8 @@ def layout(cart):
         return 'NROM'
     if cart.mapper == 2 and cart.prg_bytes >= 2 * BANK_SIZE and cart.prg_bytes % BANK_SIZE == 0:
         return 'UxROM'
+    if cart.mapper in (1, 4):
+        return 'MMC1' if cart.mapper == 1 else 'MMC3'
     return 'File offsets'
 
 
@@ -70,11 +72,13 @@ def cpu_address(cart, offset):
     if strategy == 'UxROM':
         base = 0xC000 if offset >= cart.prg_bytes - BANK_SIZE else 0x8000
         return base + offset % BANK_SIZE
+    if strategy == 'MMC3' and offset >= cart.prg_bytes - 0x2000:
+        return 0x10000 - cart.prg_bytes + offset
     return None
 
 
 def vector_info(cart, payload):
-    if layout(cart) == 'File offsets':
+    if layout(cart) in ('File offsets', 'MMC1'):
         return []
     result = []
     for index, name in enumerate(VECTORS):
@@ -86,6 +90,8 @@ def vector_info(cart, payload):
             offset = (value - 0x8000) % cart.prg_bytes
         elif layout(cart) == 'UxROM' and value >= 0xC000:
             offset = cart.prg_bytes - BANK_SIZE + value - 0xC000
+        elif layout(cart) == 'MMC3' and value >= 0xe000:
+            offset = cart.prg_bytes - 0x10000 + value
         result.append({'name': name, 'cpu_address': value, 'prg_offset': offset})
     return result
 
@@ -129,7 +135,7 @@ def coverage(log, cart):
     return log[:cart.prg_bytes]
 
 
-def disassemble(data, offset=0, count=42, origin=None, cdl=None):
+def disassemble(data, offset=0, count=42, origin=None, cdl=None, *, mapping=None):
     cart = inspect(data)
     if type(offset) is not int or not 0 <= offset < cart.prg_bytes:
         raise ForgeError('The start must be a valid PRG-relative offset.')
@@ -137,6 +143,11 @@ def disassemble(data, offset=0, count=42, origin=None, cdl=None):
         raise ForgeError('Request 1–256 disassembly rows.')
     if origin is not None and (type(origin) is not int or not 0 <= origin <= 0xFFFF):
         raise ForgeError('CPU origin must be between $0000 and $FFFF.')
+    if mapping is not None and (origin is not None or not isinstance(mapping, (list, tuple))
+            or len(mapping) != 4 or any(value is not None and (
+                type(value) is not int or not 0 <= value <= cart.prg_bytes - 0x2000)
+                for value in mapping)):
+        raise ForgeError('Supply four mapped PRG offsets, or one CPU origin.')
     payload = prg_bytes(data, cart)
     log = coverage(cdl, cart)
     rows = []
@@ -146,8 +157,19 @@ def disassemble(data, offset=0, count=42, origin=None, cdl=None):
             break
         pc = cpu_address(cart, at) if origin is None else (origin + at - offset) & 0xFFFF
         available = len(payload) - at
+        aliases = []
+        if mapping is not None:
+            aliases = [0x8000 + index * 0x2000 + at - physical
+                       for index, physical in enumerate(mapping)
+                       if physical is not None and physical <= at < physical + 0x2000]
+            pc = aliases[0] if len(aliases) == 1 else None
+            boundaries = [edge for physical in mapping if physical is not None
+                          for edge in (physical, physical + 0x2000) if edge > at]
+            available = min(available, min(boundaries, default=len(payload)) - at)
         if origin is None and layout(cart) == 'UxROM':
             available = min(available, BANK_SIZE - at % BANK_SIZE)
+        if origin is None and layout(cart) == 'MMC3':
+            available = min(available, 0x2000 - at % 0x2000)
         evidence, raw = 'Linear guess', False
         if log is not None:
             flag = log[at]
@@ -155,7 +177,10 @@ def disassemble(data, offset=0, count=42, origin=None, cdl=None):
             evidence = 'Logged code + data' if code and datum else 'Logged code' if code else 'Logged data' if datum else 'Unlogged'
             raw = not code
         insn = decode(payload, cart.prg_offset, at, pc, evidence, available, raw)
-        rows.append(asdict(insn))
+        row = asdict(insn)
+        if mapping is not None:
+            row['cpu_aliases'] = aliases
+        rows.append(row)
         at += insn.size
     return {'source_sha256': cart.sha256, 'mapper': cart.mapper, 'mapping': layout(cart),
             'vectors': vector_info(cart, payload), 'offset': offset, 'next_offset': at if at < len(payload) else None,
@@ -233,12 +258,12 @@ def edit(data, plan):
     return bytes(updated)
 
 
-def install_fixed_call(binary, *, window, source_sha256, site, original, cave, trampoline):
+def install_fixed_call(binary, *, window, source_sha256, site, original, cave, trampoline, cave_fill=255):
     """Patch a reviewed JSR in the terminal fixed window of a supported mapper."""
     cart = inspect(binary)
     if source_sha256 != cart.sha256:
         raise ForgeError('The hook was reviewed for a different ROM revision.')
-    if not (window <= site <= 0xfff7 and window <= original <= 0xfff9
+    if not (window <= site <= 0xfff7 and 0x8000 <= original <= 0xfff9
             and 1 <= len(trampoline) <= 256 and window <= cave <= 0xfffa - len(trampoline)
             and (site + 3 <= cave or cave + len(trampoline) <= site)
             and not (site <= original < site + 3 or cave <= original < cave + len(trampoline))):
@@ -249,7 +274,9 @@ def install_fixed_call(binary, *, window, source_sha256, site, original, cave, t
     if instruction.mnemonic != 'JSR' or instruction.size != 3 or instruction.target != original:
         raise ForgeError('The reviewed hook site no longer contains its expected JSR.')
     replacing = payload[cave_offset:cave_offset + len(trampoline)]
-    if replacing != b'\xff' * len(trampoline):
+    if type(cave_fill) is not int or cave_fill not in (0, 255):
+        raise ForgeError('Reviewed trampoline padding must be $00 or $FF.')
+    if replacing != bytes((cave_fill,)) * len(trampoline):
         raise ForgeError('The reviewed trampoline space is occupied.')
     return edit(binary, {'source_sha256': source_sha256, 'edits': [
         {'offset': site_offset, 'before': payload[site_offset:site_offset + 3].hex(),

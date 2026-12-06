@@ -26,3 +26,13 @@ class BpsRunTest(unittest.TestCase):
             target = b''.join(parts)
             for anchor in (None, 0):
                 self.assertEqual(bps.apply(base, bps.create(base, target, append_from=anchor)), target)
+
+    def test_reordered_source_banks_and_new_duplicate_data(self):
+        rng = Random(9)
+        a, b, c = (rng.randbytes(0x4000) for _ in range(3))
+        new = rng.randbytes(512)
+        source = a + b + c
+        target = b + c + a + new + b + new + c + a
+        patch = bps.create(source, target)
+        self.assertLess(len(patch), 650)
+        self.assertEqual(bps.apply(source, patch), target)

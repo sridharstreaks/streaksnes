@@ -10,21 +10,24 @@ LIMIT = 2048
 PRG_WINDOWS = (0x8000, 0xa000, 0xc000, 0xe000)
 
 
-def scan(binary, trace, program=None, *, first_frame=1, last_frame=None, watches=()):
+def scan(binary, trace, program=None, *, first_frame=1, last_frame=None, watches=(), site=None):
     cart = rom.inspect(binary)
     window = terrain.replay_window(cart, trace, first_frame, last_frame)
     if (not isinstance(watches, (list, tuple)) or len(watches) > 8
             or any(type(address) is not int or not 0 <= address <= 0x7ff for address in watches)
             or len(set(watches)) != len(watches)):
         raise ForgeError('Use up to eight distinct internal RAM addresses for stage-change watches.')
-    config = '\n'.join((f'local firstFrame, lastFrame, limit = {window.first}, {window.last}, {LIMIT}',
+    if site is not None and (type(site) is not int or not 0x8000 <= site <= 0xfffc):
+        raise ForgeError('Enter a 16-bit PRG call address.')
+    config = '\n'.join((f'local firstFrame, lastFrame, limit, mapper = {window.first}, {window.last}, {LIMIT}, {cart.mapper}',
+                        f'local siteFilter = {site if site is not None else -1}',
                         'local inputs = ' + mesen.lua_inputs(window.inputs),
                         'local watches = {' + ','.join(map(str, watches)) + '}'))
     output = mesen.run_script(binary, config + '\n' + SCRIPT.read_text(encoding='utf-8'), program)
     payload = prg.prg_bytes(binary, cart)
-    calls, ram, changes, mappings, capped = parse_output(output, cart, payload, window, watches)
+    calls, ram, changes, mappings, transfers, capped = parse_output(output, cart, payload, window, watches)
     calls.sort(key=lambda call: (
-        -bool(call['peak_watched_changes']), -call['peak_ppu_data_writes'],
+        not call['stable_resume_state'], -bool(call['peak_watched_changes']), -call['peak_ppu_data_writes'],
         -call['fixed_window'], call['observed_returns'], call['prg_offset'],
     ))
     try:
@@ -38,6 +41,7 @@ def scan(binary, trace, program=None, *, first_frame=1, last_frame=None, watches
         'ram_bytes_observed': sum(mode != '0' for mode in ram),
         'unobserved_ram_ranges': untouched_ranges(ram),
         'matching_uxrom_selector_bytes': selectors, 'candidates': calls[:32],
+        'observed_transfers': sorted(transfers, key=lambda row: (row['first_frame'], row['prg_offset'])),
     }
 
 
@@ -57,7 +61,7 @@ def untouched_ranges(ram):
 
 
 def parse_output(output, cart, payload, window, watches):
-    calls, changes, mappings = {}, {}, {}
+    calls, changes, mappings, states, transfers = {}, {}, {}, {}, {}
     ram, capped, frames = None, None, []
     expected = sorted(set(range(window.first, window.last + 1, 8)) | {window.last})
     try:
@@ -93,6 +97,34 @@ def parse_output(output, cart, payload, window, watches):
                 if address not in watches or address in changes or count < 1:
                     raise ValueError()
                 changes[address] = count
+            elif event == 'state':
+                pc, at, *state, first, last, hits = values
+                if not (window.first <= first <= last <= window.last and hits > 0):
+                    raise ValueError()
+                if not (0x8000 <= pc <= 0xfffc and 0 <= at <= cart.prg_bytes - 3 and payload[at] == 0x20):
+                    raise ValueError()
+                row = mapper_state(state, cart)
+                row.update(first_frame=first, last_frame=last, observed_calls=hits)
+                group = states.setdefault((pc, at), {})
+                key = tuple(state)
+                if key in group:
+                    raise ValueError()
+                group[key] = row
+            elif event == 'transfer':
+                opcode, pc, at, target, dest, frame = values
+                if (opcode not in (0x4c, 0x6c, 0x60) or not 0x8000 <= pc <= 0xffff
+                        or not 0 <= at < cart.prg_bytes or payload[at] != opcode
+                        or not 0x8000 <= target <= 0xffff or not 0 <= dest < cart.prg_bytes
+                        or not window.first <= frame <= window.last):
+                    raise ValueError()
+                if opcode == 0x4c and prg.decode(payload, cart.prg_offset, at, pc, 'Observed', len(payload) - at).target != target:
+                    raise ValueError()
+                key = tuple(values[:5])
+                if key in transfers or len(transfers) >= LIMIT:
+                    raise ValueError()
+                transfers[key] = {'kind': {0x4c: 'JMP', 0x6c: 'JMP indirect', 0x60: 'RTS'}[opcode],
+                                  'cpu_address': pc, 'prg_offset': at, 'target_cpu_address': target,
+                                  'target_prg_offset': dest, 'first_frame': frame}
             elif event == 'call':
                 candidate = observed_call(values, cart, payload, window)
                 key = tuple(values[:4])
@@ -110,14 +142,42 @@ def parse_output(output, cart, payload, window, watches):
         raise ForgeError('Mesen returned a malformed host analysis report.') from error
     if ram is None or capped is None or frames != expected:
         raise ForgeError('Mesen did not finish host analysis. Use Mesen 2 with Lua debugger support.')
-    return list(calls.values()), ram, changes, mappings, capped
+    for call in calls.values():
+        at = call['cpu_address'], call['prg_offset']
+        observed = list(states.get(at, {}).values())
+        call['entry_states'] = observed
+        signature = {(state['resume_bank'], state['mmc1_mode'], state['mmc1_shift_count'],
+                      state['prg_ram_disabled'], state['mmc3_bank_select']) for state in observed}
+        call['stable_resume_state'] = (len(signature) == 1 and observed[0]['resume_bank'] is not None
+                                       and not capped)
+        if cart.mapper == 1:
+            call['fixed_window'] = (call['cpu_address'] >= 0xc000
+                and call['prg_offset'] == cart.prg_bytes - 0x10000 + call['cpu_address']
+                and bool(observed) and all(state['mmc1_mode'] == 3
+                    and state['prg_offsets'][2] == cart.prg_bytes - 0x4000 for state in observed))
+    return list(calls.values()), ram, changes, mappings, list(transfers.values()), capped
+
+
+def mapper_state(values, cart):
+    lower, middle, upper, end, mode, shift, wram, select = values
+    windows = [lower, middle, upper, end]
+    if (any(offset != -1 and not 0 <= offset < cart.prg_bytes for offset in windows)
+            or not -1 <= mode <= 3 or not -1 <= shift <= 4 or wram not in (-1, 0, 1)
+            or not -1 <= select <= 255):
+        raise ValueError()
+    offset, size = {1: (lower, 0x4000), 2: (lower, 0x4000), 4: (middle, 0x2000)}.get(cart.mapper, (-1, 1))
+    return {'prg_offsets': [None if offset == -1 else offset for offset in windows],
+            'resume_bank': offset // size if offset >= 0 and offset % size == 0 else None,
+            'mmc1_mode': None if mode < 0 else mode, 'mmc1_shift_count': None if shift < 0 else shift,
+            'prg_ram_disabled': None if wram < 0 else bool(wram),
+            'mmc3_bank_select': None if select < 0 else select}
 
 
 def observed_call(values, cart, payload, window):
     pc, offset, target, dest, first, last, returns, ppu, ram = values
     if (not 0x8000 <= pc <= 0xfffc or not 0x8000 <= target <= 0xffff or not 0 <= offset <= cart.prg_bytes - 3
             or not 0 <= dest < cart.prg_bytes or not window.first <= first <= last <= window.last
-            or returns < 1 or min(ppu, ram) < 0 or not (ppu or ram)):
+            or returns < 1 or min(ppu, ram) < 0):
         raise ValueError()
     call = prg.decode(payload, cart.prg_offset, offset, pc, 'Observed JSR/RTS', 3)
     if call.mnemonic != 'JSR' or call.target != target:

@@ -62,8 +62,15 @@ class EmbeddedStageTest(unittest.TestCase):
                 # Validate the binary layout independently of the test scene's
                 # CHR-RAM renderer, which needs a different asset contract.
                 source = base[:5] + b'\x01' + base[6:] + chr_rom
+                if mapper != 2:
+                    source = bytearray(source)
+                    source[7] = 8  # Standard linear NES 2.0 header.
+                    cave_start = len(base) - (0x10000 - embedded.CAVE)
+                    source[cave_start:cave_start + 80] = bytes(80)
+                    source = bytes(source)
                 cart = rom.inspect(source)
-                extra = {1: {'prg_ram_disabled': False}, 4: {'bank_select': 6}}
+                extra = {1: {'prg_ram_disabled': False, 'cave_fill': 0},
+                         4: {'bank_select': 6, 'cave_fill': 0}}
                 profile = {'source_sha256': cart.sha256, 'site': symbols['call_site'],
                            'original': symbols['original_step'], 'cave': embedded.CAVE, 'resume_bank': 0,
                            **extra.get(mapper, {})}

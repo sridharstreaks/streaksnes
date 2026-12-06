@@ -30,7 +30,7 @@ def label(text, context, limit):
         raise ForgeError(f'{context} needs 1–{limit} characters from A–Z, 0–9, spaces or .!?-')
 
 
-def validate(project):
+def validate(project, *, room_widths=(WIDTH,)):
     fields(project, 'version title rooms', 'Project')
     if type(project['version']) is not int or project['version'] != 1:
         raise ForgeError('Project version must be 1.')
@@ -39,31 +39,32 @@ def validate(project):
     if not isinstance(rooms, list) or not 1 <= len(rooms) <= MAX_ROOMS:
         raise ForgeError(f'A project needs 1–{MAX_ROOMS} rooms.')
     for index, room in enumerate(rooms, 1):
-        validate_room(room, index)
+        validate_room(room, index, widths=room_widths)
     return project
 
 
-def validate_room(room, index):
+def validate_room(room, index, *, widths=(WIDTH,)):
     context = f'Room {index}'
     fields(room, 'name theme map', context)
     label(room['name'], f'{context} name', 20)
     if not isinstance(room['theme'], str) or room['theme'] not in THEMES:
         raise ForgeError(f'{context} theme must be one of {", ".join(THEMES)}.')
     rows = room['map']
-    if (not isinstance(rows, list) or len(rows) != HEIGHT
-            or any(not isinstance(row, str) or len(row) != WIDTH or set(row) - set(CELLS) for row in rows)):
-        raise ForgeError(f'{context} needs {HEIGHT} rows of {WIDTH} cells using {CELLS}.')
+    width = len(rows[0]) if isinstance(rows, list) and rows and isinstance(rows[0], str) else 0
+    if (width not in widths or not isinstance(rows, list) or len(rows) != HEIGHT
+            or any(not isinstance(row, str) or len(row) != width or set(row) - set(CELLS) for row in rows)):
+        raise ForgeError(f'{context} needs {HEIGHT} rows of {" or ".join(map(str, widths))} cells using {CELLS}.')
     flat = ''.join(rows)
     if flat.count('S') != 1 or flat.count('D') != 1 or not 1 <= flat.count('*') <= 12:
         raise ForgeError(f'{context} needs exactly one spawn, one exit and 1–12 cores.')
     if any(row.count('*') > 5 for row in rows):
         raise ForgeError(f'{context} can show up to five cores on one row.')
-    if (rows[0] != '#' * WIDTH or rows[-1] != '#' * WIDTH
+    if (rows[0] != '#' * width or rows[-1] != '#' * width
             or any(row[0] != '#' or row[-1] != '#' for row in rows)):
         raise ForgeError(f'{context} needs walls along its entire border.')
 
     # The exit tile can be crossed before it is unlocked, just as in the game.
-    start = divmod(flat.index('S'), WIDTH)
+    start = divmod(flat.index('S'), width)
     visited = {start}
     queue = deque([start])
     while queue:
@@ -73,7 +74,7 @@ def validate_room(room, index):
             if pos not in visited and rows[ny][nx] not in '#X':
                 visited.add(pos)
                 queue.append(pos)
-    if any(divmod(i, WIDTH) not in visited for i, tile in enumerate(flat) if tile in '*D'):
+    if any(divmod(i, width) not in visited for i, tile in enumerate(flat) if tile in '*D'):
         raise ForgeError(f'{context} has a core or exit unreachable from the spawn.')
 
 
