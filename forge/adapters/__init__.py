@@ -2,7 +2,7 @@
 
 from .. import rom
 from ..project import ForgeError
-from . import batman, chase, mitsume, stallar
+from . import batman, chase, contra_native, mitsume, stallar
 
 ADAPTERS = {'chase': chase, 'stallar': stallar, 'mitsume': mitsume, 'batman': batman}
 
@@ -33,3 +33,6 @@ def identify(binary):
             if sha256 == receipt[f'{variant}_sha256']:
                 return {'sha256': sha256, 'adapter': name, 'game': adapter.NAME, 'variant': variant}
     return {'sha256': sha256, 'adapter': None}
+
+
+NATIVE_STAGE_ADAPTERS = {'contra': contra_native}

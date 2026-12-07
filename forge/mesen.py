@@ -15,6 +15,10 @@ from .resources import ROOT
 SCRIPT = ROOT / 'tools' / 'mesen-trace.lua'
 
 
+class TraceFailure(ForgeError):
+    """The emulator started but did not finish the trace."""
+
+
 def executable():
     configured = os.environ.get('STREAKSNES_MESEN')
     return shutil.which(configured) if configured else shutil.which('Mesen') or shutil.which('mesen')
@@ -250,10 +254,10 @@ def run_script(binary, source, program=None):
             result = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True,
                                     errors='replace', timeout=45, check=False)
         except subprocess.TimeoutExpired as error:
-            raise ForgeError('Mesen did not finish the trace within 45 seconds.') from error
+            raise TraceFailure('Mesen did not finish the trace within 45 seconds.') from error
         except OSError as error:
             raise ForgeError(f'Could not start Mesen. {error}') from error
     if result.returncode:
         message = next((line for line in result.stderr.splitlines() if line.strip()), '')
-        raise ForgeError(f'Mesen trace failed (exit {result.returncode}). {message}'.strip())
+        raise TraceFailure(f'Mesen trace failed (exit {result.returncode}). {message}'.strip())
     return result.stdout

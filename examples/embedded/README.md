@@ -24,7 +24,7 @@ For another game, supply the host's resident font tile IDs, four palette indices
 
 ### Finding the stage counter
 
-Use `find-level-counter` to compare the NES's internal RAM at two stage checkpoints. Give each checkpoint two or more consecutive frames from a hash-bound replay. Repeat the comparison across several known transitions when available. The tool ranks bytes that change consistently and favors one-step increments. Inspect the proposed address in a watched trace before writing to it.
+Use `find-level-counter` to compare RAM at two stage checkpoints. Give each checkpoint two or more consecutive frames from a hash-bound replay. Use two or three transitions to reduce ties. The finder includes stable non-sequential IDs and favors consecutive binary or BCD increments. Use `--allow-partial` to include bytes that change on only some transitions, such as the world byte in a world-and-stage pair. Use `--cartridge-ram` to sample mapped work and save RAM at `$6000`–`$7FFF`.
 
 ```json
 [{"before":{"replay":"play.json","first_frame":300,"last_frame":307},"after":{"replay":"play.json","first_frame":450,"last_frame":457}}]
@@ -34,7 +34,54 @@ Use `find-level-counter` to compare the NES's internal RAM at two stage checkpoi
 python3 -m forge find-level-counter original.nes comparisons.json candidates.json --mesen /path/to/Mesen
 ```
 
-If a reviewed stage entry reads the confirmed byte after the hook, use its address for `stage_result`. In Contra (USA), two controlled interlude outcomes ranked `$30` first of 96 RAM candidates. Choice A entered Jungle and choice B entered Base 1 at the initial stage entrance.
+### Verifying stage IDs
+
+`verify-level-counter` cold-boots a baseline and one run per candidate/value pair. Use `scan-host` to get the CPU address, physical PRG offset and replay frame for the transfer. Supply independent checkpoints for the loaded stage and active gameplay at a later frame. The probe accepts one- or two-byte candidates and uses the emulator's mapped RAM. It writes only in the temporary emulator run.
+
+```json
+{
+  "source_sha256": "26541a5550ee22deeb3d5484e4a96130219b58cff74d068fb1eb6567fa5e5519",
+  "site": 52814,
+  "prg_offset": 118350,
+  "trigger_frame": 421,
+  "observe_frame": 740,
+  "candidates": [[48], [49]],
+  "trials": [{"value": [0], "expect": [[44, 4], [64, 0]]},
+             {"value": [1], "expect": [[44, 4], [64, 1]]}]
+}
+```
+
+```sh
+python3 -m forge verify-level-counter original.nes play.json probe.json results.json --mesen /path/to/Mesen
+```
+
+This Contra example uses the exact stage-entry replay that reached `$CE4E` at frame 421. `$30 = 1` verified the Base 1 route and `$31 = 1` failed its checkpoint. The ID already present at the hook can be `baseline-confirmed`. A matching baseline signature after a changed ID is `no-distinct-route-evidence`. A checkpoint mismatch or emulator error leaves the ID unverified. Use independently observed stage signatures to qualify individual IDs before wiring them to `stage_result`.
+
+### Proposing a resident scene profile
+
+Run `propose-scene-profile` on a replay with the graphics you want resident. The output maps exact glyph shape matches when available, records the palette and pattern-table selection, lists untouched runs in zero page, and reports RAM bytes observed directly supplying writes to `$2000`. `labels` is an optional list of known on-screen strings with their nametable addresses. Supply `[]` to run automatic matching alone.
+
+```json
+{"frame": 395, "labels": [{"address": 8841, "text": "PLAYER"}]}
+```
+
+```sh
+python3 -m forge propose-scene-profile original.nes play.json capture.json candidates.json --mesen /path/to/Mesen
+```
+
+Review the suggestions at the planned hook and across relevant host routes. A zero-page span can remain untouched on one replay and be owned elsewhere by the host. Fonts using a different style may require anchors. Metatile collision and enemy definitions remain adapter inputs.
+
+### Authoring native Contra screens
+
+The Contra adapter compiles up to 13 authored Jungle screens into an alternate PRG bank. It uses the game's original scrolling, collision, graphics and enemy routines. The cartridge selects the alternate data when the native level index at `$30` is 0. Each screen has 56 resident supertile IDs in row order and a list of `[X, enemy type, packed Y/attributes]` entries ordered by X. The adapter validates pointers and the BPS round trip against the exact Contra (USA) base.
+
+```sh
+python3 -m forge export-native-stage Contra.nes stage.json --adapter contra --screen 0 --screen 1
+# Edit the exported terrain and enemy rows.
+python3 -m forge build-native-stage Contra.nes stage.json output --adapter contra
+```
+
+The command targets the existing Jungle slot. Later campaign IDs and room-count rules come from the original game. Native bosses, new assets, and other stage formats need additional adapter coverage.
 
 ### Compiling a room with resident graphics
 

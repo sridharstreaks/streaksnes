@@ -8,6 +8,12 @@ from .project import ForgeError
 SCRIPT = mesen.SCRIPT.with_name('mesen-verify-hook.lua')
 
 
+class VerificationFailure(ForgeError):
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
 def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=None, watches=(), settle_frames=0):
     if type(settle_frames) is not int or not 0 <= settle_frames <= 3:
         raise ForgeError('Allow zero to three hook frames for video settling.')
@@ -30,18 +36,20 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
                     and candidates[0]['entry_states'] and not scan['capture_capped']
                     and all(state['prg_offsets'][3] == cart.prg_bytes - 0x2000
                             for state in candidates[0]['entry_states']))):
-        raise ForgeError('The replay needs a reviewed transfer with one observed resume state.')
+        raise VerificationFailure('unstable-or-unobserved-transfer',
+                                  'The replay needs a reviewed transfer with one observed resume state.')
     candidate = candidates[0]
     if candidate['target_cpu_address'] != profile['original']:
-        raise ForgeError('The observed call target differs from the profile.')
+        raise VerificationFailure('target-mismatch', 'The observed call target differs from the profile.')
     for state in candidate['entry_states']:
         if not fixed_in_bank and state['resume_bank'] != profile['resume_bank']:
-            raise ForgeError('The profile resume bank differs from the replay.')
+            raise VerificationFailure('resume-state-mismatch', 'The profile resume bank differs from the replay.')
         if cart.mapper == 1 and (state['mmc1_mode'] != 3 or state['mmc1_shift_count'] != 0
                                  or state['prg_ram_disabled'] != profile['prg_ram_disabled']):
-            raise ForgeError('MMC1 requires mode 3, an empty serial latch, and the observed PRG RAM flag.')
+            raise VerificationFailure('resume-state-mismatch',
+                                      'MMC1 requires mode 3, an empty serial latch, and the observed PRG RAM flag.')
         if cart.mapper == 4 and not fixed_in_bank and state['mmc3_bank_select'] != profile['bank_select']:
-            raise ForgeError('The profile MMC3 bank-select byte differs from the replay.')
+            raise VerificationFailure('resume-state-mismatch', 'The profile MMC3 bank-select byte differs from the replay.')
     original_offset, entry, scene_offset = scene_mapper.locations(cart, profile)
     expanded = rom.inspect(target)
     patched_offset, _, _ = scene_mapper.locations(expanded, profile)
@@ -49,17 +57,19 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
     patched, patched_hits, scenes = capture(target, window, site, watches, program, patched_offset, entry, scene_offset)
     scanned_hits = sum(state['observed_calls'] for state in candidate['entry_states'])
     if not (scanned_hits == original_hits == patched_hits == scenes and scenes > 0):
-        raise ForgeError(f'Hook hit counts differ (scan {scanned_hits}, original {original_hits}, patched {patched_hits}, scene {scenes}).')
+        raise VerificationFailure('hit-count-mismatch',
+                                  f'Hook hit counts differ (scan {scanned_hits}, original {original_hits}, patched {patched_hits}, scene {scenes}).')
     allowed_until, video_differences = -1, []
     for index, (baseline, edited) in enumerate(zip(original, patched)):
         frame = window.first + index
         if baseline[3] and settle_frames:
             allowed_until = frame + settle_frames - 1
         if baseline[1:] != edited[1:]:
-            raise ForgeError(f'No-op hook changed video register writes, watched RAM, or hook timing at frame {frame}.')
+            raise VerificationFailure('runtime-trace-mismatch',
+                                      f'No-op hook changed video register writes, watched RAM, or hook timing at frame {frame}.')
         if baseline[0] != edited[0]:
             if frame > allowed_until:
-                raise ForgeError(f'No-op hook changed rendered pixels at frame {frame}.')
+                raise VerificationFailure('pixel-mismatch', f'No-op hook changed rendered pixels at frame {frame}.')
             video_differences.append(frame)
     return {'status': 'verified-for-replay', 'mapper': cart.mapper, 'source_sha256': cart.sha256,
             'first_frame': window.first, 'last_frame': window.last, 'observed_scene_entries': scenes,
@@ -80,7 +90,8 @@ def check_rts_padding(binary, trace, profile, program=None, *, through=None):
     offset = start + 1
     flags = mesen.cdl_span(binary, window.last, window.inputs, offset, 2, program)
     if any(flag & 3 for flag in flags):
-        raise ForgeError('The original replay logs code or data in the bytes after the RTS. Choose another hook.')
+        raise VerificationFailure('rts-padding-used',
+                                  'The original replay logs code or data in the bytes after the RTS. Choose another hook.')
     return {'prg_offset': offset, 'length': 2, 'first_frame': 1, 'last_frame': window.last,
             'cdl_flags': list(flags)}
 

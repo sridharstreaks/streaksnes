@@ -66,3 +66,69 @@ class LevelReplayTest(unittest.TestCase):
         final = trace['frames']
         images = embedded.mesen_frames(target, trace, (155, final), None)
         self.assertNotEqual(images[155], images[final])
+
+
+class NativeInputTest(unittest.TestCase):
+    def test_rank_keeps_bcd_and_partial_world_ids(self):
+        snapshots = [([bytes([0x09, 4])] * 2, [bytes([0x10, 4])] * 2),
+                     ([bytes([0x10, 4])] * 2, [bytes([0x11, 5])] * 2)]
+        candidates = level_counter.rank(snapshots, [0x30, 0x6000], allow_partial=True)
+        self.assertEqual([row['address'] for row in candidates], [0x30, 0x6000])
+        self.assertEqual(candidates[0]['bcd_steps'], 2)
+        self.assertEqual(candidates[1]['changed_steps'], 1)
+        self.assertEqual(len(level_counter.rank(snapshots, [0x30, 0x6000])), 1)
+
+    def test_contra_codec_uses_native_run_and_enemy_terminator(self):
+        from forge.adapters import contra_native
+
+        terrain = [12] * 31 + [10, 11] + [31] * 23
+        packed = contra_native.pack_terrain(terrain)
+        self.assertEqual(packed, bytes([0x9f, 12, 10, 11, 0x97, 31]))
+        self.assertEqual(contra_native.unpack_terrain(packed, 0), terrain)
+        enemies = [[16, 4, 32], [100, 5, 64]]
+        self.assertEqual(contra_native.unpack_enemies(contra_native.pack_enemies(enemies), 0), enemies)
+        with self.assertRaises(ForgeError):
+            contra_native.pack_enemies(list(reversed(enemies)))
+
+
+@unittest.skipUnless(mesen.executable(), 'Mesen 2 is required for native RAM and PPU evidence')
+class NativeRuntimeTest(unittest.TestCase):
+    def test_probe_writes_cart_ram_and_checks_independent_stage_state(self):
+        import struct
+        from forge import asm, level_probe
+
+        assembled = asm.assemble('''
+        reset:
+            lda #0
+            sta $6000
+            sta $0031
+        load_stage:
+            lda $6000
+            sta $0700
+        wait:
+            jmp wait
+        ''', origin=0xc000)
+        tail = struct.pack('<HHH', *[assembled.symbols['reset']] * 3)
+        header = b'NES\x1a\x02\x00\x10\x00\x01' + bytes(7)
+        binary = header + bytes(0x4000) + assembled.code.ljust(0x3ffa, b'\xff') + tail
+        digest = rom.inspect(binary).sha256
+        trace = {'version': 2, 'rom_sha256': digest, 'frames': 8, 'inputs': []}
+        site = assembled.symbols['load_stage']
+        spec = {'source_sha256': digest, 'site': site, 'prg_offset': site - 0x8000,
+                'trigger_frame': 1, 'observe_frame': 8, 'candidates': [[0x6000], [0x31]],
+                'trials': [{'value': [2], 'expect': [[0x700, 2]]}]}
+        report = level_probe.verify(binary, trace, spec)
+        self.assertEqual([row['status'] for row in report['trials']],
+                         ['verified-for-replay', 'checkpoint-mismatch'])
+        samples = level_counter.capture(binary, [], [8], None, cartridge_ram=True)
+        self.assertEqual(samples[8][0x800], 0)
+
+    def test_profile_proposes_visible_font_and_palette(self):
+        from forge import profile_assistant
+
+        binary, _ = embedded.host(2)
+        trace = {'version': 2, 'rom_sha256': rom.inspect(binary).sha256, 'frames': 100, 'inputs': []}
+        report = profile_assistant.propose(binary, trace, {'frame': 100, 'labels': []})
+        self.assertEqual(report['font']['S'], embedded.FONT_INDEX['S'])
+        self.assertEqual(len(report['palette']), 32)
+        self.assertEqual(report['background_table'], 0)

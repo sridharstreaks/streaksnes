@@ -20,7 +20,19 @@ emu.addEventCallback(function()
     for address = 0, 0x7ff do
         values[#values + 1] = string.format("%02x", emu.read(address, emu.memType.nesInternalRam))
     end
-    print("RAM " .. frame .. " " .. table.concat(values))
+    local cart = {}
+    if cartridgeRam then
+        for address = 0x6000, 0x7fff do
+            local mapped = emu.convertAddress(address, emu.memType.nesMemory)
+            local kind = mapped and mapped.memType
+            if mapped and (kind == emu.memType.nesWorkRam or kind == emu.memType.nesSaveRam) and mapped.address >= 0 then
+                cart[#cart + 1] = string.format("%02x", emu.read(mapped.address, kind))
+            else
+                cart[#cart + 1] = "xx"
+            end
+        end
+    end
+    print("RAM " .. frame .. " " .. table.concat(values) .. (cartridgeRam and " " .. table.concat(cart) or ""))
     nextSample = nextSample + 1
     if nextSample > #sampleFrames then emu.stop(0) end
 end, emu.eventType.endFrame)

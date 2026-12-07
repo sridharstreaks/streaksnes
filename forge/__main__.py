@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
+from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, uxrom
 from .adapters import batman, chase, mitsume, stallar
 from .project import ForgeError, apply_plan
 
@@ -65,6 +65,10 @@ def cli():
         'assemble-interlude': ('Compile a text-only scene using a reviewed resident font', ('spec', 'output')),
         'prove-interlude': ('Verify both choices of the original story demo', ('output',)),
         'find-level-counter': ('Rank RAM bytes across labeled replay windows', ('rom', 'spec', 'output')),
+        'verify-level-counter': ('Test stage IDs at a reviewed hook', ('rom', 'trace', 'spec', 'output')),
+        'propose-scene-profile': ('Propose resident art and RAM from a Mesen replay', ('rom', 'trace', 'spec', 'output')),
+        'export-native-stage': ('Export editable native terrain and enemies', ('rom', 'output')),
+        'build-native-stage': ('Compile an authored native stage and BPS patch', ('rom', 'spec', 'output')),
         'verify-corpus': ('Run reviewed hook experiments and emit a compatibility matrix', ('manifest', 'output')),
         'verify-hook': ('Compare a reviewed no-op hook with the original in Mesen', ('rom', 'trace', 'profile', 'output')),
         'scan-host': ('Find observed stage-transition calls and RAM use in Mesen', ('rom', 'trace', 'output')),
@@ -134,8 +138,13 @@ def cli():
     options.choices['extend-stallar'].add_argument('--stage', type=Path, default=stallar.STAGE)
     options.choices['extend-mitsume'].add_argument('--stage', type=Path, default=mitsume.STAGE)
     options.choices['extend-batman'].add_argument('--stage', type=Path, default=batman.STAGE)
-    for action in ('verify-corpus', 'find-level-counter', 'install-scene'):
+    for action in ('verify-corpus', 'find-level-counter', 'verify-level-counter', 'propose-scene-profile', 'install-scene'):
         options.choices[action].add_argument('--mesen', type=Path)
+    for action in ('export-native-stage', 'build-native-stage'):
+        options.choices[action].add_argument('--adapter', required=True, choices=adapters.NATIVE_STAGE_ADAPTERS)
+    options.choices['export-native-stage'].add_argument('--screen', type=integer, action='append', required=True)
+    options.choices['find-level-counter'].add_argument('--cartridge-ram', action='store_true')
+    options.choices['find-level-counter'].add_argument('--allow-partial', action='store_true')
     options.choices['install-scene'].add_argument('--replay', type=Path, help='Cold-boot coverage replay for an RTS hook')
     for action in ('assemble-host-level', 'assemble-interlude'):
         options.choices[action].add_argument('--origin', type=integer, default=0x8000)
@@ -246,7 +255,26 @@ def cli():
                 print(emit_json(report), end='')
             case 'find-level-counter':
                 comparisons = level_counter.load_comparisons(args.spec)
-                write_json(args.output, level_counter.discover(read_binary(args.rom), comparisons, args.mesen))
+                write_json(args.output, level_counter.discover(read_binary(args.rom), comparisons, args.mesen,
+                          cartridge_ram=args.cartridge_ram, allow_partial=args.allow_partial))
+            case 'verify-level-counter':
+                trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
+                report = level_probe.verify(read_binary(args.rom), trace, read_json(args.spec), args.mesen)
+                write_json(args.output, report)
+            case 'propose-scene-profile':
+                trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
+                report = profile_assistant.propose(read_binary(args.rom), trace, read_json(args.spec), args.mesen)
+                write_json(args.output, report)
+            case 'export-native-stage':
+                adapter = adapters.NATIVE_STAGE_ADAPTERS[args.adapter]
+                write_json(args.output, adapter.extract(read_binary(args.rom), args.screen))
+            case 'build-native-stage':
+                adapter = adapters.NATIVE_STAGE_ADAPTERS[args.adapter]
+                target, patch, report = adapter.build(read_binary(args.rom), read_json(args.spec))
+                args.output.mkdir(parents=True, exist_ok=True)
+                (args.output / 'native-stage.nes').write_bytes(target)
+                (args.output / 'native-stage.bps').write_bytes(patch)
+                write_json(args.output / 'build.json', report)
             case 'verify-corpus':
                 write_json(args.output, hook_corpus.run(args.manifest, args.mesen))
             case 'verify-hook':
