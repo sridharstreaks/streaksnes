@@ -72,6 +72,8 @@ Completion profiles supply an entry, checkpoint conditions, and controller polic
 
 ## Extend a ROM without its source
 
+For Mighty Final Fight (USA), the [Breakwater adapter](examples/mighty-final-fight/README.md) builds a native sixth round from the original ROM and an editable stage project. Studio can apply either the campaign patch or the quick-play patch for direct testing.
+
 In **Games**, open the supported Mitsume ga Tooru T-Eng1.01 ROM. Build **Moonwell Passage**, then jump to its opening or export the BPS patch. The extension has three eight-screen sections, a mid-stage air jump, and a courtyard boss with an east ward and a west ward. Studio can review native collision and enemy placement and replay common shortcuts against a tested clear. See the [Mitsume build instructions](examples/mitsume/README.md).
 
 In **Games**, open the exact Stallar 0.1.0 cartridge from the author's release. The mapper 4 adapter reads the packed level columns directly, appends **Ridge Crossing**, and exports a verified BPS patch. See the [Stallar build, replay, and tracing walkthrough](examples/stallar/README.md).

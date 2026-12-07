@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, uxrom
-from .adapters import batman, chase, mitsume, stallar
+from .adapters import batman, chase, mighty_native, mitsume, stallar
 from .project import ForgeError, apply_plan
 
 
@@ -85,6 +85,7 @@ def cli():
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
+        'extend-mighty': ('Build Breakwater as a native Mighty Final Fight round', ('rom', 'output')),
         'extend-chase': ('Build Chase with an appended stage and export its BPS patch', ('output',)),
         'extend-stallar': ('Append columns to Stallar’s opening from the released ROM', ('rom', 'output')),
         'extend-mitsume': ('Insert an authored area into the supported Mitsume ROM', ('rom', 'output')),
@@ -134,6 +135,8 @@ def cli():
     for action in ('replace-fds', 'write-chr'):
         options.choices[action].add_argument('--sha256', required=True)
     options.choices['make-patch'].add_argument('--format', choices=['bps', 'ips'], default='bps')
+    options.choices['extend-mighty'].add_argument('--stage', type=Path, default=mighty_native.STAGE)
+    options.choices['extend-mighty'].add_argument('--quick-play', action='store_true')
     options.choices['extend-chase'].add_argument('--stage', type=Path, default=chase.STAGE)
     options.choices['extend-stallar'].add_argument('--stage', type=Path, default=stallar.STAGE)
     options.choices['extend-mitsume'].add_argument('--stage', type=Path, default=mitsume.STAGE)
@@ -388,6 +391,14 @@ def cli():
                 (args.output / 'Batman-Extended.bps').write_bytes(patch)
                 write_json(args.output / 'build.json', report)
                 print(emit_json(report), end='')
+            case 'extend-mighty':
+                target, patch, report = mighty_native.build(read_binary(args.rom), read_json(args.stage),
+                                                            quick_play=args.quick_play)
+                args.output.mkdir(parents=True, exist_ok=True)
+                name = 'Breakwater-Quick-Play' if args.quick_play else 'Breakwater'
+                (args.output / f'{name}.nes').write_bytes(target)
+                (args.output / f'{name}.bps').write_bytes(patch)
+                write_json(args.output / 'build.json', report)
             case 'prove-embedded':
                 base, target, patch, baseline, extension, report = embedded.prove(read_json(args.stage), args.mesen, mapper=args.mapper)
                 args.output.mkdir(parents=True, exist_ok=True)
