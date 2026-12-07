@@ -20,7 +20,31 @@ python3 -m forge assemble-interlude examples/embedded/interlude-example.json sto
 
 The proof uses A to advance dialogue and A or B to choose a route on the last page. The scene writes a stage ID into the host's reserved RAM byte. The original host reads it after the detour and displays the chosen route. The proof exercises both outcomes on MMC1, UxROM, CNROM, MMC3 and AxROM.
 
-For another game, supply the host's resident pattern-table-0 font tile IDs, four palette indices, three consecutive zero-page bytes, and the host-owned stage-result byte. Let the host redraw and restore its PPU state after the interlude. A scrolling room project can also set `next_stage` with `address` and `id` to return a stage ID when the level is cleared. Signal Depot's demonstration accepts IDs 1 and 2 at address 1872 ($0750).
+For another game, supply the host's resident font tile IDs, four palette indices, three consecutive zero-page scratch bytes, and the host-owned stage-result byte. The interlude saves and restores its scratch bytes. Set `pattern_table` to 1 when the host font uses background table 1. If the host uses a reviewed CPU RAM shadow of `$2000`, set `restore_ppuctrl` to its address. The host still owns the screen redraw after return. A scrolling room project can also set `next_stage` with `address` and `id` to return a stage ID when the level is cleared. Signal Depot's demonstration accepts IDs 1 and 2 at address 1872 ($0750).
+
+### Finding the stage counter
+
+Use `find-level-counter` to compare the NES's internal RAM at two stage checkpoints. Give each checkpoint two or more consecutive frames from a hash-bound replay. Repeat the comparison across several known transitions when available. The tool ranks bytes that change consistently and favors one-step increments. Inspect the proposed address in a watched trace before writing to it.
+
+```json
+[{"before":{"replay":"play.json","first_frame":300,"last_frame":307},"after":{"replay":"play.json","first_frame":450,"last_frame":457}}]
+```
+
+```sh
+python3 -m forge find-level-counter original.nes comparisons.json candidates.json --mesen /path/to/Mesen
+```
+
+If a reviewed stage entry reads the confirmed byte after the hook, use its address for `stage_result`. In Contra (USA), two controlled interlude outcomes ranked `$30` first of 96 RAM candidates. Choice A entered Jungle and choice B entered Base 1 at the initial stage entrance.
+
+### Compiling a room with resident graphics
+
+Use [the resident-art example](resident-art-example.json) to map the scene's terrain, font, player and patrol to tiles already resident in the host's CHR. The project defines collision and can include a wide scrolling room, patrol, dialogue and a stage result. The profile defines palette quadrants, pattern tables, reviewed scratch RAM and optional `$2000` restoration. Wide rooms require vertical nametable mirroring. The output is a scene binary compiled for the same origin as its install profile.
+
+```sh
+python3 -m forge assemble-host-level examples/embedded/resident-art-example.json level.bin --origin 0x8000
+```
+
+This uses the embedded room's movement and collision. Authoring through the host's native level engine requires a game-specific adapter.
 
 ## Reviewing another ROM
 
@@ -46,11 +70,11 @@ python3 -m forge install-scene original.nes scene.bin reviewed.json extension.bp
 | MMC1 (1) | Scene at `$8000`. Call and trampoline in the last 16 KiB at `$C000`. | Use the standard 256 KiB-or-smaller PRG layout in mode 3, at a serial transaction boundary. Set `resume_bank` and the original `prg_ram_disabled` boolean. |
 | MMC3 (4) | Scene at `$A000`. Call and trampoline in the last 8 KiB at `$E000`. | Set `resume_bank` for R7 and `bank_select` to the last byte written to the bank-select register. The trampoline restores both. |
 
-`verify-hook` runs the original and an RTS-only detour from cold boot. It requires a stable observed bank and mapper configuration at the site, then compares rendered frames, ordered PPU and OAM-DMA writes, hook counts, and any `--watch` RAM bytes. Strict pixel comparison is the default. An explicit `--settle-frames 1` allows pixel differences on the hook frame and records them in the report. The replay establishes parity only for the tested window and inputs.
+`verify-hook` runs the original and an RTS-only detour from cold boot. It checks the observed bank and mapper state, then compares rendered frames, ordered PPU and OAM-DMA writes, hook counts, and any `--watch` RAM bytes. A fixed-window in-bank MMC3 hook can qualify with varying selector values when the call and target are consistent and the last 8 KiB stays mapped at `$E000`. Strict pixel comparison is the default. An explicit `--settle-frames 1` allows pixel differences on the hook frame and records them in the report. The replay establishes parity only for the tested window and inputs.
 
 All profiles also contain `source_sha256`, `site`, `original` (the observed target), and `cave` (the start of a reviewed padding span). Addresses are JSON integers. Padding defaults to $FF. Use `"cave_fill": 0` for a reviewed zero-filled span. Standard linear NES 2.0 headers are accepted for MMC1 and MMC3. The installer validates the hash, the reviewed instruction, overlap, available space, and cartridge layout.
 
-Set `hook` to `jsr` (default), `jmp`, `jmp-indirect`, or `rts`. An indirect jump keeps its original pointer operand. An RTS site needs two reviewed contiguous padding bytes and the trampoline performs the original stack-based return. The verifier requires a single observed target for the selected replay window.
+Set `hook` to `jsr` (default), `jmp`, `jmp-indirect`, or `rts`. An indirect jump keeps its original pointer operand. An RTS site needs two reviewed contiguous padding bytes and the trampoline performs the original stack-based return. Pass `--replay transition.json` when installing an RTS scene. The installer and verifier check Mesen's original cold-boot code/data log for both bytes. Coverage applies through the tested replay endpoint. The verifier requires a single observed target for the selected replay window.
 
 CNROM and AxROM use a reviewed resident `scene_address` in the same 32 KiB bank and leave PRG size and mapper registers alone. `resume_bank` is zero for CNROM and the observed active bank for AxROM. MMC1 and MMC3 can also use `scene_address` in their fixed terminal window to avoid expanding the cartridge. Omit it to use the expansion layout in the table. The expanded layout preserves original bank indices, fixed banks, and CHR ROM bytes. The scene returns with RTS, after which the trampoline restores CPU registers and the bank state, then resumes the original transfer.
 

@@ -1,9 +1,17 @@
 ; An independent text scene. The host redraws and restores PPU state on return.
 entry:
     sei
-    lda #0
+    lda #screen_control
     sta $2000
+    lda #0
     sta $2001
+    lda pointer
+    pha
+    lda pointer+1
+    pha
+    lda page_index
+    pha
+    lda #0
     sta page_index
     jsr vblank
     bit $2002
@@ -71,6 +79,12 @@ choose_b:
     lda #result_b
 finish:
     sta stage_result
+    pla
+    sta page_index
+    pla
+    sta pointer+1
+    pla
+    sta pointer
     lda #0
     sta $2001
     rts

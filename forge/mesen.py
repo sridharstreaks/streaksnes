@@ -1,6 +1,7 @@
 """Read-only runtime evidence from Mesen's official Lua test runner."""
 
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -198,6 +199,22 @@ def trace(binary, spec, program=None):
     output = run_script(binary, '\n'.join(config_lines) + '\n' + SCRIPT.read_text(encoding='utf-8'), program)
     return parse_output(output, cart, first, last, every, watches, capture, write_capture)
 
+
+
+def cdl_span(binary, frames, inputs, offset, length, program=None):
+    cart = rom.inspect(binary)
+    _, last, _, _, events = specification({'frames': frames, 'inputs': inputs, 'sample_every': frames})
+    if (type(offset) is not int or type(length) is not int or not 1 <= length <= 256
+            or not 0 <= offset <= cart.prg_bytes - length):
+        raise ForgeError('Choose a code/data span of 1–256 physical PRG bytes.')
+    script = SCRIPT.with_name('mesen-cdl-at.lua').read_text(encoding='utf-8')
+    config = (f'local lastFrame, firstOffset, length = {last}, {offset}, {length}\n'
+              f'local inputs = {lua_inputs(events)}\n')
+    output = run_script(binary, config + script, program)
+    records = [line[4:] for line in output.splitlines() if line.startswith('CDL ')]
+    if len(records) != 1 or not re.fullmatch(f'[0-9a-f]{{{length * 2}}}', records[0]):
+        raise ForgeError('Mesen did not return the requested code/data flags.')
+    return bytes.fromhex(records[0])
 
 def lua_inputs(inputs):
     return '{' + ','.join('{%d,%d}' % tuple(event) for event in inputs) + '}'

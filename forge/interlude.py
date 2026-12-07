@@ -9,7 +9,9 @@ from .project import ForgeError, fields, label
 
 
 def compile_interlude(spec, origin):
-    fields(spec, 'pages font palette scratch stage_result choices', 'Interlude')
+    extra = ''.join(f' {key}' for key in ('restore_ppuctrl', 'pattern_table')
+                    if isinstance(spec, dict) and key in spec)
+    fields(spec, 'pages font palette scratch stage_result choices' + extra, 'Interlude')
     font, palette = spec['font'], spec['palette']
     if (not isinstance(font, dict) or ' ' not in font
             or any(not isinstance(key, str) or len(key) != 1 or type(value) is not int or not 0 <= value <= 255
@@ -20,8 +22,19 @@ def compile_interlude(spec, origin):
         raise ForgeError('Supply four NES palette indices.')
     scratch, result = spec['scratch'], spec['stage_result']
     if (type(scratch) is not int or not 0 <= scratch <= 0xfd
-            or type(result) is not int or not 0x200 <= result < 0x800):
-        raise ForgeError('Reserve three consecutive zero-page bytes and an internal RAM result byte outside the stack.')
+            or type(result) is not int or not 0 <= result < 0x800
+            or 0x100 <= result < 0x200 or scratch <= result < scratch + 3):
+        raise ForgeError('Reserve three zero-page scratch bytes and a separate internal RAM result byte outside the stack.')
+    restore = spec.get('restore_ppuctrl')
+    if 'restore_ppuctrl' in spec and (type(restore) is not int or not 0 <= restore < 0x800
+                  or 0x100 <= restore < 0x200 or scratch <= restore < scratch + 3 or restore == result):
+        raise ForgeError('Use a distinct, reviewed internal RAM shadow byte for PPUCTRL restoration.')
+    pattern = spec.get('pattern_table', 0)
+    if type(pattern) is not int or pattern not in (0, 1):
+        raise ForgeError('Use background pattern table 0 or 1.')
+    program = embedded.source('interlude.asm')
+    if restore is not None:
+        program = program.replace('    sta $2001\n    rts', f'    sta $2001\n    bit $2002\n    lda ${restore:04x}\n    sta $2000\n    rts', 1)
     pages = spec['pages']
     choices = spec['choices']
     if not isinstance(pages, list) or not 1 <= len(pages) <= 8:
@@ -36,10 +49,10 @@ def compile_interlude(spec, origin):
     if choices[0]['stage'] == choices[1]['stage']:
         raise ForgeError('Stage choices need distinct result values.')
 
-    parts = [f'pointer = {scratch}', f'page_index = {scratch + 2}', f'stage_result = {result}',
+    parts = [f'screen_control = {pattern << 4}', f'pointer = {scratch}', f'page_index = {scratch + 2}', f'stage_result = {result}',
              f'last_page = {len(pages) - 1}', f'blank = {font[" "]}',
              f'result_a = {choices[0]["stage"]}', f'result_b = {choices[1]["stage"]}',
-             embedded.source('interlude.asm'), build.byte_list('palette', palette)]
+             program, build.byte_list('palette', palette)]
     for index, page in enumerate(pages):
         fields(page, 'speaker line', 'Interlude page')
         label(page['speaker'], 'Speaker', 28)

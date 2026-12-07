@@ -14,6 +14,7 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
     cart = rom.inspect(binary)
     window = terrain.replay_window(cart, trace, first_frame, last_frame)
     target = scene_mapper.install(binary, b'\x60', profile)
+    padding = check_rts_padding(binary, trace, profile, program, through=window.last)
     site = profile['site']
     scan = host_analysis.scan(binary, trace, program, first_frame=window.first, last_frame=window.last,
                               watches=watches, site=site)
@@ -23,19 +24,23 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
     else:
         kind = {'jmp': 'JMP', 'jmp-indirect': 'JMP indirect', 'rts': 'RTS'}[hook]
         candidates = [row for row in scan['observed_transfers'] if row['cpu_address'] == site and row['kind'] == kind]
+    fixed_in_bank = cart.mapper == 4 and 'scene_address' in profile
     if (len(candidates) != 1 or not (candidates[0]['fixed_window'] or candidates[0]['in_bank_window'])
-            or not candidates[0]['stable_resume_state']):
+            or not (candidates[0]['stable_resume_state'] or fixed_in_bank
+                    and candidates[0]['entry_states'] and not scan['capture_capped']
+                    and all(state['prg_offsets'][3] == cart.prg_bytes - 0x2000
+                            for state in candidates[0]['entry_states']))):
         raise ForgeError('The replay needs a reviewed transfer with one observed resume state.')
     candidate = candidates[0]
     if candidate['target_cpu_address'] != profile['original']:
         raise ForgeError('The observed call target differs from the profile.')
     for state in candidate['entry_states']:
-        if state['resume_bank'] != profile['resume_bank']:
+        if not fixed_in_bank and state['resume_bank'] != profile['resume_bank']:
             raise ForgeError('The profile resume bank differs from the replay.')
         if cart.mapper == 1 and (state['mmc1_mode'] != 3 or state['mmc1_shift_count'] != 0
                                  or state['prg_ram_disabled'] != profile['prg_ram_disabled']):
             raise ForgeError('MMC1 requires mode 3, an empty serial latch, and the observed PRG RAM flag.')
-        if cart.mapper == 4 and state['mmc3_bank_select'] != profile['bank_select']:
+        if cart.mapper == 4 and not fixed_in_bank and state['mmc3_bank_select'] != profile['bank_select']:
             raise ForgeError('The profile MMC3 bank-select byte differs from the replay.')
     original_offset, entry, scene_offset = scene_mapper.locations(cart, profile)
     expanded = rom.inspect(target)
@@ -60,7 +65,24 @@ def verify(binary, trace, profile, program=None, *, first_frame=1, last_frame=No
             'first_frame': window.first, 'last_frame': window.last, 'observed_scene_entries': scenes,
             'screen_register_writes': sum(row[2] for row in original), 'compared_frames': len(original),
             'watched_ram_addresses': list(watches), 'entry_states': candidate['entry_states'],
-            'settle_frames': settle_frames, 'video_differences_within_settle_window': video_differences}
+            'in_bank': 'scene_address' in profile, 'rts_padding_coverage': padding, 'settle_frames': settle_frames, 'video_differences_within_settle_window': video_differences}
+
+
+def check_rts_padding(binary, trace, profile, program=None, *, through=None):
+    if profile.get('hook', 'jsr') != 'rts':
+        return None
+    cart = rom.inspect(binary)
+    if not isinstance(trace, dict) or type(trace.get('frames')) is not int:
+        raise ForgeError('RTS hooks need a cold-boot coverage replay.')
+    first = trace['frames'] if through is None else through
+    window = terrain.replay_window(cart, trace, first, first)
+    start, _, _ = scene_mapper.locations(cart, profile)
+    offset = start + 1
+    flags = mesen.cdl_span(binary, window.last, window.inputs, offset, 2, program)
+    if any(flag & 3 for flag in flags):
+        raise ForgeError('The original replay logs code or data in the bytes after the RTS. Choose another hook.')
+    return {'prg_offset': offset, 'length': 2, 'first_frame': 1, 'last_frame': window.last,
+            'cdl_flags': list(flags)}
 
 
 def capture(binary, window, site, watches, program, site_offset, entry, scene_offset):

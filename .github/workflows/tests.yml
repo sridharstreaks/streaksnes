@@ -48,7 +48,9 @@ jobs:
           chmod +x "$RUNNER_TEMP/mesen/Mesen"
           echo "STREAKSNES_MESEN=$RUNNER_TEMP/mesen/Mesen" >> "$GITHUB_ENV"
       - name: Verify no-op hook parity and mapper state
-        run: python -m unittest discover -s tests -p test_hook_verification.py -v
+        run: |
+          python -m unittest discover -s tests -p test_hook_verification.py -v
+          python -m unittest discover -s tests -p test_level_tools.py -v
       - name: Verify all three embedded scene builds
         run: |
           for mapper in 1 2 4; do

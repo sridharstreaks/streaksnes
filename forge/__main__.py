@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, interlude, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
+from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, mesen, movies, patches, prg, quality, replay, rom, scene_mapper, server, terrain, uxrom
 from .adapters import batman, chase, mitsume, stallar
 from .project import ForgeError, apply_plan
 
@@ -61,8 +61,10 @@ def cli():
         'explain-prg': ('Generate AI observations for a PRG listing', ('rom', 'brief', 'output')),
         'edit-prg': ('Apply length-preserving byte edits to a matching PRG', ('rom', 'plan', 'output')),
         'assemble': ('Assemble official 6502 instructions into a raw binary', ('source', 'output')),
+        'assemble-host-level': ('Compile tile-map rooms using a reviewed resident art profile', ('spec', 'output')),
         'assemble-interlude': ('Compile a text-only scene using a reviewed resident font', ('spec', 'output')),
         'prove-interlude': ('Verify both choices of the original story demo', ('output',)),
+        'find-level-counter': ('Rank RAM bytes across labeled replay windows', ('rom', 'spec', 'output')),
         'verify-corpus': ('Run reviewed hook experiments and emit a compatibility matrix', ('manifest', 'output')),
         'verify-hook': ('Compare a reviewed no-op hook with the original in Mesen', ('rom', 'trace', 'profile', 'output')),
         'scan-host': ('Find observed stage-transition calls and RAM use in Mesen', ('rom', 'trace', 'output')),
@@ -132,8 +134,11 @@ def cli():
     options.choices['extend-stallar'].add_argument('--stage', type=Path, default=stallar.STAGE)
     options.choices['extend-mitsume'].add_argument('--stage', type=Path, default=mitsume.STAGE)
     options.choices['extend-batman'].add_argument('--stage', type=Path, default=batman.STAGE)
-    options.choices['verify-corpus'].add_argument('--mesen', type=Path)
-    options.choices['assemble-interlude'].add_argument('--origin', type=integer, default=0x8000)
+    for action in ('verify-corpus', 'find-level-counter', 'install-scene'):
+        options.choices[action].add_argument('--mesen', type=Path)
+    options.choices['install-scene'].add_argument('--replay', type=Path, help='Cold-boot coverage replay for an RTS hook')
+    for action in ('assemble-host-level', 'assemble-interlude'):
+        options.choices[action].add_argument('--origin', type=integer, default=0x8000)
     options.choices['prove-interlude'].add_argument('--mapper', type=int, choices=(1, 2, 3, 4, 7), default=2)
     options.choices['prove-interlude'].add_argument('--mesen', type=Path)
     options.choices['prove-embedded'].add_argument('--stage', type=Path, default=embedded.STAGE)
@@ -225,6 +230,8 @@ def cli():
             case 'assemble':
                 source = read_binary(args.source, rom.MAX_ROM).decode('utf-8')
                 args.output.write_bytes(asm.assemble(source, origin=args.origin).code)
+            case 'assemble-host-level':
+                args.output.write_bytes(host_level.compile_scene(read_json(args.spec), args.origin))
             case 'assemble-interlude':
                 args.output.write_bytes(interlude.compile_interlude(read_json(args.spec), args.origin))
             case 'prove-interlude':
@@ -237,6 +244,9 @@ def cli():
                     write_json(args.output / f'{name}-replay.json', trace)
                 write_json(args.output / 'proof.json', report)
                 print(emit_json(report), end='')
+            case 'find-level-counter':
+                comparisons = level_counter.load_comparisons(args.spec)
+                write_json(args.output, level_counter.discover(read_binary(args.rom), comparisons, args.mesen))
             case 'verify-corpus':
                 write_json(args.output, hook_corpus.run(args.manifest, args.mesen))
             case 'verify-hook':
@@ -257,7 +267,16 @@ def cli():
                     raise ForgeError('Choose a patch output path distinct from all inputs.')
                 source = read_binary(args.rom)
                 cart = rom.inspect(source)
-                target = scene_mapper.install(source, read_binary(args.scene, uxrom.BANK), read_json(args.profile))
+                profile = read_json(args.profile)
+                target = scene_mapper.install(source, read_binary(args.scene, uxrom.BANK), profile)
+                if profile.get('hook', 'jsr') == 'rts':
+                    if args.replay is None:
+                        raise ForgeError('RTS hooks need --replay for a cold-boot padding coverage check.')
+                    if args.output.resolve() == args.replay.resolve() or (
+                            args.output.exists() and args.replay.exists() and args.output.samefile(args.replay)):
+                        raise ForgeError('Choose a patch output path distinct from the replay.')
+                    trace = replay.parse_trace(read_binary(args.replay, replay.MAX_TRACE))
+                    hook_verification.check_rts_padding(source, trace, profile, args.mesen)
                 patch = bps.create(source, target, append_from=cart.prg_offset + cart.chr_bytes)
                 if bps.apply(source, patch) != target:
                     raise ForgeError('The scene patch did not reproduce the target.')

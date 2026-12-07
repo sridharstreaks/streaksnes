@@ -25,10 +25,11 @@ def source(name):
     return (EXAMPLE / name).read_text(encoding='utf-8')
 
 
-def image(lines, room=None, *, page=0):
-    tiles = bytearray(SCREEN_SIZE)
+def image(lines, room=None, *, page=0, art=None):
+    font = FONT_INDEX if art is None else art.font
+    tiles = bytearray([font[' ']] * 960 + [0] * 64)
     for row, line in lines:
-        tiles[row * 32:(row + 1) * 32] = bytes(FONT_INDEX[char] for char in line.center(32))
+        tiles[row * 32:(row + 1) * 32] = bytes(font[char] for char in line.center(32))
     if room is not None:
         for y, line in enumerate(room):
             for x, cell in enumerate(line):
@@ -38,6 +39,12 @@ def image(lines, room=None, *, page=0):
                 at = (6 + y * 2) * 32 + column
                 base = build.GAME_TILE[cell]
                 pieces = (21, 1, 3, 4) if cell == '*' else tuple(range(base, base + 4))
+                if art is not None:
+                    pieces, palette = art.metatiles[cell]
+                    tile_row = 6 + y * 2
+                    attr = 960 + (tile_row // 4) * 8 + column // 4
+                    shift = 4 * ((tile_row // 2) % 2) + 2 * ((column // 2) % 2)
+                    tiles[attr] |= palette << shift
                 tiles[at:at + 2] = bytes(pieces[:2])
                 tiles[at + 32:at + 34] = bytes(pieces[2:])
     return tiles
@@ -90,7 +97,7 @@ default_route:
     return header + bank.ljust(2 * uxrom.BANK - fixed_size, b'\xff') + fixed, program.symbols
 
 
-def stage_program(project, host_symbols, *, origin=0x8000):
+def stage_program(project, host_symbols, *, origin=0x8000, art=None):
     if not isinstance(project, dict) or not isinstance(project.get('rooms'), list):
         raise ForgeError('Choose an embedded room project.')
     room_fields = {'name', 'theme', 'map'}
@@ -107,7 +114,7 @@ def stage_program(project, host_symbols, *, origin=0x8000):
     code, maps, calls = [], [], []
     for number, room in enumerate(project['rooms'], 1):
         calls.append(f'jsr ${address:04x}')
-        section, cells = compile_room(project['title'], room, number, host_symbols, address)
+        section, cells = compile_room(project['title'], room, number, host_symbols, address, art=art)
         code.append(section)
         maps.append(cells)
         address += len(section)
@@ -121,13 +128,14 @@ def stage_result(project):
         return None
     result = project['next_stage']
     fields(result, 'address id', 'Next stage')
-    if (type(result['address']) is not int or not 0x200 <= result['address'] < 0x800
+    if (type(result['address']) is not int or not 0 <= result['address'] < 0x800
+            or 0x100 <= result['address'] < 0x200
             or type(result['id']) is not int or not 0 <= result['id'] <= 255):
         raise ForgeError('The next stage needs a reviewed RAM address and byte-sized ID.')
     return result
 
 
-def compile_room(title, room, number, host_symbols, address):
+def compile_room(title, room, number, host_symbols, address, *, art=None):
     cells = ''.join(room['map'])
     if cells.count('*') != 1:
         raise ForgeError('Each embedded room needs one relay core.')
@@ -160,23 +168,31 @@ def compile_room(title, room, number, host_symbols, address):
                     f'patrol_left = {min(patrol, default=255)}', f'patrol_right = {max(patrol, default=255)}',
                     f'dialogue_count = {len(dialogue)}'))
     pages = range(len(dialogue))
-    panels = [block for index, page in enumerate(dialogue)
-              for block in (build.line(f'page_{index}', page['speaker'] + ' - A'),
-                            build.line(f'page_line_{index}', page['line']))]
+    font = FONT_INDEX if art is None else art.font
+    panels = [
+        build.byte_list(label_name, [font[char] for char in text.center(32)])
+        for index, page in enumerate(dialogue)
+        for label_name, text in ((f'page_{index}', page['speaker'] + ' - A'),
+                                 (f'page_line_{index}', page['line']))
+    ]
     if dialogue:
         page = dialogue[0]
         text = [line for line in text if line[0] not in (26, 27)]
         text.extend(((26, page['speaker'] + ' - A'), (27, page['line'])))
-    rendered = image(text, room['map'])
-    far_image = image([], room['map'], page=1) if wide else [0]
+    rendered = image(text, room['map'], art=art)
+    far_image = image([], room['map'], page=1, art=art) if wide else [0]
     player_x = [36 + i % width * 16 for i in range(len(cells))]
     camera = [max(0, min(MAX_SCROLL, x - 116)) if wide else 0 for x in player_x]
-    panel = image([(26, room.get('message', '')), (27, 'D-PAD COLLECT CORE THEN EXIT')])[26*32:28*32]
-    compiled = asm.assemble('\n'.join((*symbols, source('depot-stage.asm'), *panels,
+    panel = image([(26, room.get('message', '')), (27, 'D-PAD COLLECT CORE THEN EXIT')], art=art)[26*32:28*32]
+    runtime = source('depot-stage.asm')
+    if art is not None:
+        runtime = art.room_runtime(runtime)
+    colors = THEMES[room['theme']] if art is None else art.palette[1:4]
+    compiled = asm.assemble('\n'.join((*symbols, runtime, *panels,
                                      build.byte_list('dialogue_lo', [f'<page_{i}' for i in pages] or [0]),
                                      build.byte_list('dialogue_hi', [f'>page_{i}' for i in pages] or [0]),
                                      build.byte_list('room_panel', panel),
-                                     build.byte_list('stage_colors', THEMES[room['theme']]),
+                                     build.byte_list('stage_colors', colors),
                                      build.byte_list('stage_cells', (build.GAME_TILE[cell] for cell in cells)),
                                      build.byte_list('stage_image', rendered),
                                      build.byte_list('far_image', far_image),

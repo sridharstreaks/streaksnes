@@ -145,6 +145,69 @@ class MesenHookTest(unittest.TestCase):
                     with self.assertRaises(ForgeError):
                         scene_mapper.install(base, b'\x60', malformed)
 
+    def test_rts_padding_data_read_is_rejected(self):
+        assembled = asm.assemble("""
+        reset:
+            lda #>(worker-1)
+            pha
+            lda #<(worker-1)
+            pha
+        site:
+            rts
+            .db $ff,$ff
+        worker:
+            lda site+1
+        halt:
+            jmp halt
+        """, origin=0xc000)
+        s = assembled.symbols
+        base = (b'NES\x1a\x02\x00\x20' + bytes(9) + bytes(0x4000)
+                + assembled.code.ljust(0x3ffa, b'\xff') + struct.pack('<HHH', *[s['reset']] * 3))
+        digest = rom.inspect(base).sha256
+        profile = {'source_sha256': digest, 'site': s['site'], 'original': s['worker'],
+                   'cave': embedded.CAVE, 'resume_bank': 0, 'hook': 'rts'}
+        trace = {'version': 2, 'rom_sha256': digest, 'frames': 20, 'inputs': []}
+        with self.assertRaisesRegex(ForgeError, 'logs code or data'):
+            hook_verification.check_rts_padding(base, trace, profile)
+
+    def test_mmc3_in_bank_replay_accepts_selector_variation(self):
+        assembled = asm.assemble("""
+        reset:
+            sei
+            ldx #$ff
+            txs
+            lda #7
+            sta $8000
+            lda #0
+            sta $8001
+            sta $0701
+            jsr wrapper
+            lda #3
+            sta $8000
+            jsr wrapper
+        halt:
+            jmp halt
+        wrapper:
+            jsr worker
+            rts
+        worker:
+            inc $0701
+            rts
+        """, origin=0xe000)
+        s = assembled.symbols
+        base = (b'NES\x1a\x02\x00\x40' + bytes(9) + bytes(0x6000)
+                + assembled.code.ljust(0x1ffa, b'\xff') + struct.pack('<HHH', *[s['reset']] * 3))
+        digest = rom.inspect(base).sha256
+        profile = {'source_sha256': digest, 'site': s['wrapper'], 'original': s['worker'],
+                   'cave': embedded.CAVE, 'scene_address': 0xfe00, 'resume_bank': 0, 'bank_select': 7}
+        trace = {'version': 2, 'rom_sha256': digest, 'frames': 20, 'inputs': []}
+        proof = hook_verification.verify(base, trace, profile, watches=[0x701])
+        self.assertEqual(proof['observed_scene_entries'], 2)
+        self.assertEqual({state['mmc3_bank_select'] for state in proof['entry_states']}, {3, 7})
+        del profile['scene_address']
+        with self.assertRaisesRegex(ForgeError, 'one observed resume state'):
+            hook_verification.verify(base, trace, profile, watches=[0x701])
+
     def test_scrolling_level_returns_next_stage(self):
         project = json.loads(embedded.STAGE.read_bytes())
         project['next_stage'] = {'address': 0x750, 'id': 2}

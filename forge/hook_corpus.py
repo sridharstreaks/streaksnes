@@ -3,6 +3,7 @@
 from collections import Counter
 import json
 from pathlib import Path
+from pathlib import Path
 
 from . import hook_verification, host_analysis, replay, rom, scene_mapper
 from .project import ForgeError, fields
@@ -24,6 +25,20 @@ def run(manifest_path, program=None):
     ]}
 
 
+def contained_path(directory, value):
+    root = directory.resolve()
+    requested = Path(value)
+    if requested.is_absolute() or '..' in requested.parts:
+        raise ForgeError('Corpus inputs must stay inside the manifest folder.')
+    try:
+        path = (root / requested).resolve()
+    except RuntimeError as error:
+        raise ForgeError('Corpus input has an invalid symlink.') from error
+    if path == root or not path.is_relative_to(root):
+        raise ForgeError('Corpus inputs must stay inside the manifest folder.')
+    return path
+
+
 def run_case(case, directory, program):
     fields(case, 'name kind rom replay profile first_frame last_frame watches', 'Corpus case')
     if (not isinstance(case['name'], str) or not case['name'].strip() or case['kind'] not in ('released', 'fixture')
@@ -32,13 +47,13 @@ def run_case(case, directory, program):
     row = {'name': case['name'], 'kind': case['kind']}
     profile = case['profile']
     try:
-        path = directory / case['rom']
+        path = contained_path(directory, case['rom'])
         if path.stat().st_size > rom.MAX_ROM:
             raise ForgeError('ROM exceeds the inspection limit.')
         binary = path.read_bytes()
         cart = rom.inspect(binary)
         row.update(mapper=cart.mapper, rom_sha256=cart.sha256)
-        replay_path = directory / case['replay']
+        replay_path = contained_path(directory, case['replay'])
         if replay_path.stat().st_size > replay.MAX_TRACE:
             raise ForgeError('Replay exceeds the verification limit.')
         trace = replay.parse_trace(replay_path.read_bytes())
@@ -53,7 +68,7 @@ def run_case(case, directory, program):
         scene_mapper.install(binary, b'\x60', profile)
         row['hook_site'] = profile['site']
         proof = hook_verification.verify(binary, trace, profile, program, **options)
-        return {**row, 'result': proof['status'], 'frames': proof['compared_frames'],
+        return {**row, 'result': proof['status'], 'frames': proof['compared_frames'], 'in_bank': proof['in_bank'],
                 'scene_entries': proof['observed_scene_entries'], 'video_writes': proof['screen_register_writes']}
     except OSError as error:
         return {**row, 'result': 'unavailable', 'detail': error.strerror or str(error)}
