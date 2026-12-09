@@ -1,0 +1,49 @@
+"""Cover every documented opcode and ambiguous zero-page addressing."""
+
+import unittest
+
+from forge import asm, build, prg
+from forge.resources import ROOT
+
+
+class AssemblerTest(unittest.TestCase):
+    def test_all_official_opcodes(self):
+        count = 0
+        for opcode, entry in enumerate(prg.OPCODES):
+            if entry is None:
+                continue
+            op, mode = entry
+            argument = ('\x34\x12' if prg.WIDTH[mode] == 3 else '\x34').encode('latin-1')
+            if mode == 'r':
+                self.assertEqual(asm.assemble(f'{op} $8036').code, bytes((opcode, 0x34)))
+            else:
+                operand = prg.OPERAND[mode].format(int.from_bytes(argument, 'little'))
+                expected = bytes([opcode]) + argument[:prg.WIDTH[mode] - 1]
+                self.assertEqual(asm.assemble(f'{op} {operand}').code, expected)
+            count += 1
+        self.assertEqual(count, 151)
+
+    def test_explicit_and_automatic_zero_page(self):
+        source = 'scratch = $30\nsta scratch\nsta a:scratch\nlda z:next\nnext:\nnop'
+        self.assertEqual(asm.assemble(source, origin=0x10).code, bytes.fromhex('85308d3000a517ea'))
+        with self.assertRaisesRegex(ValueError, 'Assembly line'):
+            asm.assemble('lda z:next\nnext:\nnop')
+
+    def test_branch_can_wrap_from_end_of_address_space(self):
+        self.assertEqual(asm.assemble('bne 0', origin=0xfffe).code, bytes.fromhex('d000'))
+        with self.assertRaisesRegex(ValueError, 'Assembly line'):
+            asm.assemble('bmi $9000')
+
+    def test_old_project_cartridge_reopens_byte_for_byte(self):
+        original = (ROOT / 'examples/cartridges/signal-below.nes').read_bytes()
+        self.assertEqual(build.compile_project(build.reopen(original)), original)
+
+    def test_expression_and_layout_directives(self):
+        source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'
+        self.assertEqual(asm.assemble(source).code, bytes.fromhex('1020ffff000000000180a902'))
+        with self.assertRaisesRegex(ValueError, 'invalid .org'):
+            asm.assemble('.org $7fff')
+
+    def test_parenthesized_label_projection(self):
+        source = 'lda #<(end+1)\nldy #>(end)\nend:\nrts'
+        self.assertEqual(asm.assemble(source, origin=0x8120).code, bytes.fromhex('a925a08160'))

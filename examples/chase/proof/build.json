@@ -1,0 +1,37 @@
+{
+  "base_sha256": "f9b55938a3870de2eeabb04ac8964bec3da724e69c5db844bcf4962c6b11b2c1",
+  "base_symbols": {
+    "game_clear": 96,
+    "game_done": 94,
+    "game_level": 92,
+    "game_lives": 93,
+    "items_collected": 91,
+    "items_count": 90,
+    "map": 811,
+    "player_all": 49,
+    "player_cnt": 70,
+    "player_dir": 66,
+    "player_wait": 86,
+    "player_x": 50,
+    "player_y": 58,
+    "wait": 6
+  },
+  "target_sha256": "5bcbbd60b388881463e8db864d4e0ae6d7abffd3402345c35821e00cf7fb7ef8",
+  "target_symbols": {
+    "game_clear": 96,
+    "game_done": 94,
+    "game_level": 92,
+    "game_lives": 93,
+    "items_collected": 91,
+    "items_count": 90,
+    "map": 811,
+    "player_all": 49,
+    "player_cnt": 70,
+    "player_dir": 66,
+    "player_wait": 86,
+    "player_x": 50,
+    "player_y": 58,
+    "wait": 6
+  },
+  "title": "COBALT CIRCUIT"
+}

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "streaksnes"
+version = "0.5.1"
+description = "Local NES development, ROM inspection, and verified expansion tools"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "web/vendor/JSNES-LICENSE"]
+
+[project.scripts]
+streaksnes = "forge.__main__:cli"
+
+[tool.setuptools]
+packages = ["forge", "forge.adapters", "streaksnes_assets.examples", "streaksnes_assets.tools", "streaksnes_assets.web"]
+include-package-data = false
+
+[tool.setuptools.package-dir]
+"streaksnes_assets.examples" = "examples"
+"streaksnes_assets.tools" = "tools"
+"streaksnes_assets.web" = "web"
+
+[tool.setuptools.package-data]
+forge = ["*.asm"]
+"streaksnes_assets.examples" = ["*.json", "*/*", "*/*/*"]
+"streaksnes_assets.tools" = ["*.cjs", "*.lua", "profiles/*.json"]
+"streaksnes_assets.web" = ["*.html", "*.css", "*.js", "vendor/*"]

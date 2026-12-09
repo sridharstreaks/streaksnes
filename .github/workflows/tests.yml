@@ -1,0 +1,64 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run unit and JSNES replay tests
+        run: python -m unittest discover -s tests -v
+      - name: Build and install the wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install "$RUNNER_TEMP"/wheels/streaksnes-*.whl
+      - name: Verify installed runtime assets
+        working-directory: ${{ runner.temp }}
+        run: |
+          streaksnes --help
+          python -c 'from forge import embedded, replay, server; assert embedded.STAGE.is_file(); assert replay.RUNNER.is_file(); assert (server.ROOT / "web/vendor/jsnes.js").is_file()'
+
+  mesen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned Mesen Community Edition
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/mesen.zip" https://github.com/nesdev-org/MesenCE/releases/download/2.2.1/Mesen_2.2.1_Linux_x64.zip
+          echo "c88ff4d251b407515c43d3332d641927655cd69fb538996b6a21da4509dbb58f  $RUNNER_TEMP/mesen.zip" | sha256sum --check
+          unzip "$RUNNER_TEMP/mesen.zip" -d "$RUNNER_TEMP/mesen"
+          chmod +x "$RUNNER_TEMP/mesen/Mesen"
+          echo "STREAKSNES_MESEN=$RUNNER_TEMP/mesen/Mesen" >> "$GITHUB_ENV"
+      - name: Verify no-op hook parity and mapper state
+        run: |
+          python -m unittest discover -s tests -p test_hook_verification.py -v
+          python -m unittest discover -s tests -p test_level_tools.py -v
+      - name: Verify all three embedded scene builds
+        run: |
+          for mapper in 1 2 4; do
+            python -m forge prove-embedded "$RUNNER_TEMP/proof-$mapper" --mapper "$mapper"
+          done
+
+      - name: Verify two-way story choices on the five supported mappers
+        run: |
+          for mapper in 1 2 3 4 7; do
+            python -m forge prove-interlude "$RUNNER_TEMP/interlude-$mapper" --mapper "$mapper"
+          done
