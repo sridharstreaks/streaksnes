@@ -1,7 +1,6 @@
 """Prepare and verify gameplay witnesses for imported movies."""
 
 from . import movies
-from .adapters import batman
 from .project import ForgeError
 
 
@@ -9,10 +8,6 @@ PROFILES = {
     'c95149c392ce42903d2192e20ddbb53c3f524e2931716970d88ae8565c2fab8d': {
         'before': [[0xab, 0]], 'after': [[0xab, 1]], 'health': 0xb1, 'max_health': 10,
         'label': 'Street Fighter 2010 first arena progression',
-    },
-    batman.BASE_SHA256: {
-        'before': [[0xd0, 1], [0xe8, 0]], 'after': [[0xd0, 4], [0xe8, 2]],
-        'health': 0xb7, 'max_health': 8, 'label': 'Batman opening street to next area',
     },
 }
 

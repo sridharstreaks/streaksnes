@@ -71,18 +71,6 @@ python3 -m forge propose-scene-profile original.nes play.json capture.json candi
 
 Review the suggestions at the planned hook and across relevant host routes. A zero-page span can remain untouched on one replay and be owned elsewhere by the host. Fonts using a different style may require anchors. Metatile collision and enemy definitions remain adapter inputs.
 
-### Authoring native Contra screens
-
-The Contra adapter compiles up to 13 authored Jungle screens into an alternate PRG bank. It uses the game's original scrolling, collision, graphics and enemy routines. The cartridge selects the alternate data when the native level index at `$30` is 0. Each screen has 56 resident supertile IDs in row order and a list of `[X, enemy type, packed Y/attributes]` entries ordered by X. The adapter validates pointers and the BPS round trip against the exact Contra (USA) base.
-
-```sh
-python3 -m forge export-native-stage Contra.nes stage.json --adapter contra --screen 0 --screen 1
-# Edit the exported terrain and enemy rows.
-python3 -m forge build-native-stage Contra.nes stage.json output --adapter contra
-```
-
-The command targets the existing Jungle slot. Later campaign IDs and room-count rules come from the original game. Native bosses, new assets, and other stage formats need additional adapter coverage.
-
 ### Compiling a room with resident graphics
 
 Use [the resident-art example](resident-art-example.json) to map the scene's terrain, font, player and patrol to tiles already resident in the host's CHR. The project defines collision and can include a wide scrolling room, patrol, dialogue and a stage result. The profile defines palette quadrants, pattern tables, reviewed scratch RAM and optional `$2000` restoration. Wide rooms require vertical nametable mirroring. The output is a scene binary compiled for the same origin as its install profile.

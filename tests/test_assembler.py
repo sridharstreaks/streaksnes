@@ -1,5 +1,6 @@
 """Cover every documented opcode and ambiguous zero-page addressing."""
 
+import json
 import unittest
 
 from forge import asm, build, prg
@@ -34,8 +35,10 @@ class AssemblerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Assembly line'):
             asm.assemble('bmi $9000')
 
-    def test_old_project_cartridge_reopens_byte_for_byte(self):
-        original = (ROOT / 'examples/cartridges/signal-below.nes').read_bytes()
+    def test_example_project_reopens_byte_for_byte(self):
+        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        original = build.compile_project(project)
+        self.assertEqual(build.reopen(original), project)
         self.assertEqual(build.compile_project(build.reopen(original)), original)
 
     def test_project_capacity_builds_and_reopens(self):

@@ -23,13 +23,13 @@ The supplied ROMhacking.net and Goondocks pages were inaccessible during researc
 | Layer | Current starting point | Remaining work |
 | --- | --- | --- |
 | Existing-game analysis | streaksnes PRG views, FCEUX CDL import, and Mesen runtime tracing for physical PRG access and RAM samples | Interactive breakpoints, mapper state, PPU and APU inspection, and symbol import. The Mesen for AI project already exposes stepping, input, debugger and coverage operations. |
-| Game-specific extensions | streaksnes room projects, exact-base byte edits, and Studio workbenches for the Chase source adapter and the Stallar ROM adapter | Additional game adapters with revision identification, level codecs, compression, relocation, and bank budgets. |
+| Game-specific extensions | ROM Lab inspection, exact-base byte edits, verified BPS/IPS patches, and embedded-stage installation into UxROM, MMC1 and MMC3 hosts | Game-specific adapters with revision identification, level codecs, compression, relocation, and bank budgets. |
 | Embedded stages | [Reviewed UxROM, MMC1 and MMC3 installation](examples/embedded/README.md), transition and RAM-use scans in Mesen, and an original two-room scene | Independent host coverage, automatic evidence gathering across more routes, device handoff policies, and scrolling engines. |
 | Authoring | The streaksnes room engine, tile editor and raw CHR exchange | Scrolling engines, metatiles, nametables, attribute tables, metasprites, asset budgets and project formats for engines such as NESFab or cc65-based games. NEXXT exports raw CHR for the existing tile workflow. |
 | Audio and toolchains | Demo engine pulse effects and an assembler for the official 6502 instruction set | Tracker and sound-engine integration such as FamiStudio, plus general ca65/ld65 projects and linker maps. |
-| Compatibility and release | Hash-bound JSNES replays, Stage 6 recording for edited Chase builds, and byte-exact BPS proof | Additional mapper tests, Mesen-backed replay, FDS runtime checks, and tests on hardware or flash cartridges. |
+| Compatibility and release | Hash-bound JSNES replays and byte-exact BPS proof | Additional mapper tests, Mesen-backed replay, FDS runtime checks, and tests on hardware or flash cartridges. |
 
-Each game adapter should describe the base ROM hash and mapper, the locations and formats of editable data, how much space each bank can use, and the controller sequence that proves a changed level can be entered and cleared. Program ROM offsets in an analysis listing identify file bytes. Gameplay structure requires separate evidence from the game.
+Future game-specific support should describe the base ROM hash and mapper, the locations and formats of editable data, how much space each bank can use, and the controller sequence that proves a changed level can be entered and cleared. Program ROM offsets in an analysis listing identify file bytes. Gameplay structure requires separate evidence from the game.
 
 Review an appended stage alongside a nearby original stage before release. Compare the art and interface, audio, controls, rules, enemy behavior, and difficulty. Use those references to make the new stage feel like part of the same game.
 

@@ -22,8 +22,6 @@ A rejection applies to the attempted site and replay. The corpus covers five rel
 
 Contra also has a separate cold-boot story proof at the game's initial stage entrance. The two choices write native level IDs 0 and 1 to `$30`. Mesen confirmed that the game then loaded Jungle and Base 1 and reached active gameplay in both runs.
 
-The native Contra adapter verified a separate bank-set variant. Mesen read the authored Jungle terrain and enemies from physical bank 10. The tested intro frame matched the original, two Jungle gameplay frames differed, and the independently probed Base 1 frame still matched the original. This variant uses the existing Jungle stage ID.
-
 | Generated fixture | Mappers | Evidence |
 | --- | --- | --- |
 | Signal Depot interlude | 1, 2, 3, 4, 7 | Both choices cold-booted in JSNES and Mesen. The host consumed two distinct result bytes and rendered two distinct destination screens. |

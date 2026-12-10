@@ -10,22 +10,19 @@
   <script defer src="/studio.js"></script>
   <script defer src="/workbenches.js"></script>
   <script defer src="/chr-png.js"></script>
-  <script defer src="/adapters.js"></script>
-  <script defer src="/recording.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="branding"><span class="mark" aria-hidden="true">S</span><span>streaksnes <span class="studio-label">Studio</span></span></div>
     <nav aria-label="Workspace">
-      <button class="nav-button active" id="show-adapter" aria-pressed="true">Games</button>
-      <button class="nav-button" id="show-project" aria-pressed="false">Create</button>
+      <button class="nav-button active" id="show-project" aria-pressed="true">Create</button>
       <button class="nav-button" id="show-rom" aria-pressed="false">ROM tools</button>
       <button class="nav-button" id="show-disk" aria-pressed="false">Disk tools</button>
     </nav>
   </header>
 
   <main>
-    <div id="project-workspace" hidden>
+    <div id="project-workspace">
       <section class="hero">
         <div>
           <p class="eyebrow">PROJECT WORKSPACE</p>
@@ -353,158 +350,6 @@
           </div>
         </div>
       </section>
-    </div>
-    <div id="adapter-workspace">
-      <section class="game-hero">
-        <div>
-          <h1 id="game-heading">Open an NES game</h1>
-          <p class="subhead" id="game-summary">Play a ROM or build an extension for a supported game.</p>
-        </div>
-        <div class="actions">
-          <label class="button file-button primary"><span id="adapter-rom-label">Open NES ROM</span><input type="file" id="adapter-rom" accept=".nes"></label>
-          <button type="button" id="game-demo">Try an example</button>
-        </div>
-      </section>
-      <p id="adapter-status" class="status" role="status"></p>
-      <div class="workbench game-workbench">
-        <div class="workspace-main">
-          <section class="panel" id="game-actions" hidden aria-label="Game actions">
-            <div class="bench-body adapter-form">
-              <div class="actions">
-                <button type="button" class="primary" id="game-play" hidden>Play game</button>
-                <button type="button" id="adapter-build" hidden disabled>Build extension</button>
-                <button type="button" id="game-test" hidden>Test game</button>
-                <button type="button" id="game-project" hidden>Edit project</button>
-                <button type="button" id="game-tools" hidden>Inspect ROM</button>
-              </div>
-              <form id="adapter-generate-form" class="adapter-form" hidden>
-                <label for="adapter-generate-brief">Describe your new level</label>
-                <textarea id="adapter-generate-brief" rows="3" maxlength="2400" required></textarea>
-                <div class="actions"><button type="submit" id="adapter-generate" class="primary">Generate level</button></div>
-                <p class="bench-note">Studio builds the level and verifies a playthrough before offering the patch.</p>
-                <details id="adapter-external-design">
-                  <summary>Use another AI</summary>
-                  <p class="bench-note">Copy the prompt into your AI. Paste its JSON design into the same field, then select Generate level.</p>
-                  <button type="button" id="adapter-copy-design">Copy design prompt</button>
-                </details>
-              </form>
-              <div id="adapter-downloads" class="actions game-result" hidden>
-                <button type="button" id="adapter-review-find">Test extension</button>
-              </div>
-              <div id="adapter-build-setup" class="adapter-form" hidden>
-                <p class="bench-note">Install the cc65 build tools and run <code>cl65 --version</code> in the terminal that launches Studio.</p>
-                <div class="actions">
-                  <a class="button" href="https://cc65.github.io/" target="_blank" rel="noopener">Get cc65</a>
-                  <button type="button" id="adapter-recheck-compiler">Check again</button>
-                </div>
-                <p id="adapter-compiler-status" class="bench-note" role="status"></p>
-              </div>
-            </div>
-          </section>
-          <details class="panel" id="adapter-edit-options" hidden>
-            <summary>Edit stage</summary>
-            <form id="adapter-editor" class="bench-body adapter-form">
-              <label for="adapter-title">Stage title</label>
-              <input type="text" id="adapter-title" maxlength="24" required disabled>
-              <label for="adapter-map">Stage map</label>
-              <textarea id="adapter-map" class="adapter-map" rows="13" cols="18" maxlength="650" spellcheck="false"
-                        aria-describedby="adapter-legend" required disabled></textarea>
-              <p id="adapter-legend" class="bench-note"></p>
-              <details id="adapter-plan" hidden>
-                <summary>Plan with AI</summary>
-                <div class="adapter-form bench-actions">
-                  <label for="adapter-brief">Describe your idea</label>
-                  <textarea id="adapter-brief" rows="3" maxlength="800"></textarea>
-                  <div class="actions">
-                    <button type="button" id="adapter-copy-prompt">Copy planning prompt</button>
-                    <button type="button" id="adapter-draft" hidden>Draft stage</button>
-                  </div>
-                  <p class="bench-note">Paste the prompt into your AI, save its JSON response, then import it below.</p>
-                </div>
-              </details>
-              <div class="actions">
-                <label class="button file-button">Import stage<input type="file" id="adapter-import" accept=".json" disabled></label>
-                <button type="button" id="adapter-export" disabled>Save stage</button>
-                <button type="button" id="adapter-reset" disabled>Reset stage</button>
-                <button type="submit" id="adapter-validate" disabled>Check map</button>
-                <button type="button" id="adapter-map-review" hidden disabled>View map</button>
-              </div>
-            </form>
-          </details>
-          <section id="adapter-review" class="panel" aria-labelledby="adapter-review-heading" hidden>
-            <div class="bench-body adapter-form">
-                <h2 id="adapter-review-heading">Stage review</h2>
-                <details id="adapter-review-layout">
-                  <summary>Stage map</summary>
-                  <div class="adapter-form bench-actions">
-                    <div class="actions">
-                      <label for="adapter-review-section">Section</label>
-                      <select id="adapter-review-section"></select>
-                      <label><input type="checkbox" id="adapter-review-collision" checked> Collision</label>
-                      <label><input type="checkbox" id="adapter-review-spawns" checked> Spawns</label>
-                    </div>
-                    <div id="adapter-review-map" class="adapter-review-map" tabindex="0" role="region" aria-label="Scrollable stage map"></div>
-                    <p id="adapter-review-summary" class="bench-note"></p>
-                    <ul id="adapter-review-findings"></ul>
-                  </div>
-                </details>
-                <button type="button" id="adapter-review-save" class="review-save" hidden>Save replay</button>
-                <details id="adapter-review-play" hidden>
-                  <summary>Use a recorded replay</summary>
-                  <div class="actions bench-actions">
-                    <label class="button file-button">Open replay<input type="file" id="adapter-review-trace" accept=".json"></label>
-                    <button type="button" id="adapter-review-run">Check replay</button>
-                  </div>
-                </details>
-                <p id="adapter-review-search-status" class="bench-note" role="status"></p>
-                <p id="adapter-review-status" class="bench-note" role="status"></p>
-                <ul id="adapter-review-results"></ul>
-            </div>
-          </section>
-          <details class="panel" id="game-options">
-            <summary>More game tools</summary>
-            <div class="bench-body adapter-form">
-              <label for="adapter-select">Supported games</label>
-              <select id="adapter-select" disabled></select>
-              <a id="adapter-rom-link" target="_blank" rel="noopener" hidden>Get the original ROM</a>
-              <details id="adapter-stage-options" hidden>
-                <summary>Choose a starting stage</summary>
-                <div class="bench-fields bench-actions" id="adapter-stage-choices">
-                  <label>Cartridge<select id="adapter-variant" disabled></select></label>
-                  <label>Start stage<select id="adapter-start" disabled></select></label>
-                  <button type="button" id="adapter-preview" disabled>Play stage</button>
-                </div>
-              </details>
-              <div id="game-build-tools" class="actions" hidden></div>
-              <details id="game-replays">
-                <summary>Replay tools</summary>
-                <div class="actions bench-actions">
-                  <button type="button" id="adapter-proof" disabled>Check the bundled replay</button>
-                  <label class="button file-button">Open ROM<input type="file" id="replay-rom" accept=".nes" disabled></label>
-                  <label class="button file-button">Open replay<input type="file" id="replay-trace" accept=".json" disabled></label>
-                  <button type="button" id="replay-run" disabled>Run replay</button>
-                </div>
-                <p id="replay-inputs" class="bench-note"></p>
-                <p id="replay-status" class="status" role="status"></p>
-                <div id="replay-results"></div>
-              </details>
-            </div>
-          </details>
-        </div>
-        <aside class="panel preview" id="game-preview" aria-labelledby="adapter-preview-heading" hidden>
-          <div class="panel-heading"><h2 id="adapter-preview-heading">Playtest</h2></div>
-          <p class="bench-note game-preview-note" id="adapter-preview-status" role="status"></p>
-          <div id="adapter-player" class="player-slot"></div>
-          <div id="adapter-recording" class="bench-body adapter-form" hidden>
-            <p id="recording-status" class="bench-note" role="status"></p>
-            <div class="actions">
-              <button type="button" id="recording-cancel" hidden>Discard recording</button>
-              <button type="button" class="primary" id="recording-verify" hidden>Verify replay</button>
-              <button type="button" id="recording-export" hidden>Export replay JSON</button>
-            </div>
-          </div>
-        </aside>
-      </div>
     </div>
   </main>
 

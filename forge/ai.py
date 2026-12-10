@@ -24,7 +24,7 @@ Room names max 20 characters. Titles max 22. Only A–Z, 0–9, spaces or .!?-.
 Themes: {', '.join(THEMES)}. A map has 10 rows of 12 characters, walls '#' on all edges.
 Use '.' for floor, one 'S' for the spawn, one 'D' for the exit, 1–12 '*' relay cores, and 'X' for hazards.
 No more than 5 cores on any row. Every core and the exit must be reachable by four-way movement from
-the spawn when walls and hazards are treated as impassable. A project can contain at most 16 rooms.
+the spawn when walls and hazards are treated as impassable. A project can contain at most 64 rooms.
 For a new game, change its title and replace the existing rooms as appropriate. Preserve unrelated rooms.
 Use original content. Stay within these mechanics. The user will review before applying the proposal."""
     return validated_proposal(prompt, {'project': project}, brief, lambda plan: apply_plan(project, plan))
@@ -61,29 +61,6 @@ def configured_model():
         or os.environ.get('TILEHARBOR_MODEL')
         or os.environ.get('NES_FORGE_MODEL')
     )
-
-
-def stage_prompt(adapter, brief):
-    if not isinstance(brief, str) or not 1 <= len(brief.strip()) <= 800:
-        raise ForgeError('Use an expansion brief of 1–800 characters.')
-    instruction = ('Design an original NES terrain layout within the provided limits. '
-                   'Use a title of up to 24 letters, digits and spaces. '
-                   'Return only one JSON object with title and map. '
-                   'The map contains one string per row. Use only the listed symbols.')
-    return [{'role': 'system', 'content': instruction},
-            {'role': 'user', 'content': json.dumps({'brief': brief.strip(), **adapter.planning_context()},
-                                                  separators=(',', ':'), ensure_ascii=False)}]
-
-
-def propose_stage(adapter, brief):
-    messages = stage_prompt(adapter, brief)
-    key, model = os.environ.get('OPENAI_API_KEY'), configured_model()
-    if not key or not model:
-        raise ForgeError('Configure the AI provider or copy the prompt and import the resulting stage file.')
-    try:
-        return adapter.validate(json.loads(complete(key, model, messages, max_tokens=512)))
-    except (ValueError, RecursionError) as error:
-        raise ForgeError(f'Stage draft needs a correction. {error}') from error
 
 
 def validated_proposal(prompt, context, brief, validate_result):

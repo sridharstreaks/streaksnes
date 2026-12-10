@@ -10,7 +10,7 @@ from forge import bps, build, completion, fds, ips, patches, prg, quality, repla
 from forge.project import ForgeError
 
 EXAMPLES = Path(__file__).resolve().parent.parent / 'examples'
-BASE = (EXAMPLES / 'cartridges' / 'signal-below.nes').read_bytes()
+BASE = build.compile_project(json.loads((EXAMPLES / 'signal-below.json').read_text(encoding='utf-8')))
 DISK = (EXAMPLES / 'cartridges' / 'forge-data-demo.fds').read_bytes()
 PLAN = json.loads((EXAMPLES / 'quick-step-prg.json').read_text())
 

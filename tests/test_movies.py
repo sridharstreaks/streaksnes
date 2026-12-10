@@ -9,11 +9,11 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from forge import mesen, movies, quality, rom
+from forge import mesen, movies, quality, rom, build
 from forge.project import ForgeError
 
 
-BASE = (Path(__file__).resolve().parent.parent / 'examples' / 'cartridges' / 'signal-below.nes').read_bytes()
+BASE = build.compile_project(json.loads((Path(__file__).resolve().parent.parent / 'examples' / 'signal-below.json').read_text(encoding='utf-8')))
 
 
 def bk2(rows, *, digest=None, extras=None):

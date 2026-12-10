@@ -78,18 +78,6 @@ class NativeInputTest(unittest.TestCase):
         self.assertEqual(candidates[1]['changed_steps'], 1)
         self.assertEqual(len(level_counter.rank(snapshots, [0x30, 0x6000])), 1)
 
-    def test_contra_codec_uses_native_run_and_enemy_terminator(self):
-        from forge.adapters import contra_native
-
-        terrain = [12] * 31 + [10, 11] + [31] * 23
-        packed = contra_native.pack_terrain(terrain)
-        self.assertEqual(packed, bytes([0x9f, 12, 10, 11, 0x97, 31]))
-        self.assertEqual(contra_native.unpack_terrain(packed, 0), terrain)
-        enemies = [[16, 4, 32], [100, 5, 64]]
-        self.assertEqual(contra_native.unpack_enemies(contra_native.pack_enemies(enemies), 0), enemies)
-        with self.assertRaises(ForgeError):
-            contra_native.pack_enemies(list(reversed(enemies)))
-
 
 @unittest.skipUnless(mesen.executable(), 'Mesen 2 is required for native RAM and PPU evidence')
 class NativeRuntimeTest(unittest.TestCase):

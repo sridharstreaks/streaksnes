@@ -1,34 +1,17 @@
-"""Focused tests for the ROM-only adapter format and trace coordinate mapping."""
+"""Focused tests for cartridge formats and trace coordinate mapping."""
 
 import json
 import unittest
+from pathlib import Path
 
-from forge import mesen, rom, terrain
-from forge.adapters import chase, stallar
+from forge import build, mesen, rom, terrain
 from forge.project import ForgeError
 
-
-class StallarFormatTest(unittest.TestCase):
-    def test_variable_size_object_records_consume_the_original_section(self):
-        column = bytes(15)
-        records = bytes((0, 9, 1, 11, 5, 2, 12, 5)) + bytes((0, 7)) * 11
-        first = column + bytes([14]) + records
-        program = bytes(stallar.OPENING) + bytes([60]) + first + (column + b'\0') * 59
-        self.assertEqual(len(program), stallar.NEXT_SECTION)
-        self.assertEqual(stallar.opening_columns(program)[0], first)
-
-    def test_example_star_and_revision_guard(self):
-        rows = stallar.validate(json.loads(stallar.STAGE.read_bytes()))['map']
-        columns = stallar.encode_columns(rows)
-        self.assertEqual(len(columns), 16)
-        self.assertEqual(columns[6][15:], bytes((1, 0, 7)))
-        with self.assertRaisesRegex(ForgeError, 'original Stallar 0.1.0 ROM'):
-            stallar.check_base(chase.proof_binary('base'))
-
-
+SAMPLE = build.compile_project(json.loads(
+    (Path(__file__).resolve().parent.parent / 'examples' / 'signal-below.json').read_text(encoding='utf-8')))
 class MesenFormatTest(unittest.TestCase):
     def test_ram_write_capture_context_can_precede_trace_window(self):
-        cart = rom.inspect(chase.proof_binary('base'))
+        cart = rom.inspect(SAMPLE)
         capture = mesen.write_window({'ram_writes': {'addresses': [0x7d], 'limit': 1}})
         output = ('SNT context_read 2 50 32818 51 49152 0',
                   'SNT context_read 3 51 32819 52 49154 2')
@@ -53,7 +36,7 @@ class MesenFormatTest(unittest.TestCase):
             mesen.write_window({'ram_writes': {'addresses': [0x7d], 'lookback_frames': 9}})
 
     def test_read_capture_preserves_order_and_reports_its_limit(self):
-        cart = rom.inspect(chase.proof_binary('base'))
+        cart = rom.inspect(SAMPLE)
         capture = mesen.read_window({'prg_reads': {'offset': 48, 'length': 8, 'limit': 1}}, cart.prg_bytes)
         output = '\n'.join(('SNT sample 3', 'SNT read 3 50 32818 51 49152 0',
                             'SNT read_count 3', f'SNT complete {cart.prg_bytes}'))
@@ -67,7 +50,7 @@ class MesenFormatTest(unittest.TestCase):
             mesen.read_window({'prg_reads': {'offset': 48, 'length': 8, 'limit': 0}}, cart.prg_bytes)
 
     def test_trace_reports_distinct_prg_and_file_offsets(self):
-        cart = rom.inspect(chase.proof_binary('base'))
+        cart = rom.inspect(SAMPLE)
         output = '\n'.join(('SNT sample 3 16', 'SNT prg 48 10 1', 'SNT prg 64 2 2',
                             f'SNT complete {cart.prg_bytes}'))
         trace = mesen.parse_output(output, cart, 3, 3, 1, [0x5b])
@@ -84,7 +67,7 @@ class MesenFormatTest(unittest.TestCase):
 
 class TerrainEvidenceTest(unittest.TestCase):
     def setUp(self):
-        self.cart = rom.inspect(chase.proof_binary('base'))
+        self.cart = rom.inspect(SAMPLE)
 
     def test_ranking_uses_physical_readers_and_background_windows(self):
         reads = {(12, offset): (1, 0) for offset in range(100, 104)}

@@ -11,7 +11,6 @@ from .project import ForgeError
 from .resources import ROOT
 
 RUNNER = ROOT / 'tools' / 'replay.cjs'
-REVIEW_RUNNER = RUNNER.with_name('review.cjs')
 MAX_TRACE = 1024 * 1024
 BUTTON_MASK = {button: 1 << bit for bit, button in enumerate(('A', 'B', 'SELECT', 'START', 'UP', 'DOWN', 'LEFT', 'RIGHT'))}
 
@@ -22,7 +21,7 @@ def parse_trace(raw):
     return json.loads(raw)
 
 
-def run(binary, trace, *, stop_at=None, review=None):
+def run(binary, trace, *, stop_at=None):
     cartridge = rom.inspect(binary)
     if cartridge.has_trainer or cartridge.format == 'NES 2.0':
         raise ForgeError('JSNES replay requires an iNES cartridge without a trainer.')
@@ -39,14 +38,8 @@ def run(binary, trace, *, stop_at=None, review=None):
         trace_path = Path(directory) / 'replay.json'
         cartridge_path.write_bytes(binary)
         trace_path.write_bytes(data)
-        runner = REVIEW_RUNNER if review is not None else RUNNER
-        command = [node, str(runner), str(cartridge_path), str(trace_path)]
+        command = [node, str(RUNNER), str(cartridge_path), str(trace_path)]
         limit = 45
-        if review is not None:
-            profile = Path(directory) / 'review.json'
-            profile.write_text(json.dumps(review), encoding='utf-8')
-            command.append(str(profile))
-            limit = 120
         if stop_at is not None:
             command.extend(['--until', str(stop_at)])
         try:

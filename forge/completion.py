@@ -7,13 +7,12 @@ import subprocess
 import tempfile
 
 from . import build, rom
-from .adapters import batman, mitsume
 from .project import ForgeError
 from .resources import ROOT
 
 RUNNER = ROOT / 'tools' / 'complete.cjs'
 DEFAULT_BUDGET = 24_000
-PROFILES = ('mitsume', 'signal', 'batman')
+PROFILES = ('signal',)
 
 
 def run(binary, profile, *, budget=DEFAULT_BUDGET):
@@ -22,11 +21,7 @@ def run(binary, profile, *, budget=DEFAULT_BUDGET):
     cart = rom.inspect(binary)
     if cart.has_trainer or cart.format == 'NES 2.0':
         raise ForgeError('JSNES completion search requires an iNES cartridge without a trainer.')
-    if profile == 'mitsume':
-        config = mitsume.completion_profile(binary, cart)
-    elif profile == 'batman':
-        config = batman.completion_profile(binary, cart)
-    elif profile == 'signal':
+    if profile == 'signal':
         config = {'rooms': [room['name'] for room in build.reopen(binary)['rooms']]}
     else:
         raise ForgeError('Choose a supported completion profile.')

@@ -5,8 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
-from .adapters import batman, chase, mighty_native, mitsume, stallar
+from . import ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
 from .project import ForgeError, THEMES, apply_plan
 
 
@@ -70,8 +69,6 @@ def cli():
         'find-level-counter': ('Rank RAM bytes across labeled replay windows', ('rom', 'spec', 'output')),
         'verify-level-counter': ('Test stage IDs at a reviewed hook', ('rom', 'trace', 'spec', 'output')),
         'propose-scene-profile': ('Propose resident art and RAM from a Mesen replay', ('rom', 'trace', 'spec', 'output')),
-        'export-native-stage': ('Export editable native terrain and enemies', ('rom', 'output')),
-        'build-native-stage': ('Compile an authored native stage and BPS patch', ('rom', 'spec', 'output')),
         'verify-corpus': ('Run reviewed hook experiments and emit a compatibility matrix', ('manifest', 'output')),
         'verify-hook': ('Compare a reviewed no-op hook with the original in Mesen', ('rom', 'trace', 'profile', 'output')),
         'scan-host': ('Find observed stage-transition calls and RAM use in Mesen', ('rom', 'trace', 'output')),
@@ -81,18 +78,9 @@ def cli():
         'replace-fds': ('Replace a same-size file payload on a matching disk', ('disk', 'payload', 'output')),
         'make-patch': ('Create a BPS or IPS patch for a cartridge or disk', ('base', 'target', 'output')),
         'apply-patch': ('Apply a BPS or IPS patch to a cartridge or disk', ('base', 'patch', 'output')),
-        'adapters': ('List game adapters and their supported stages', ()),
-        'identify-adapter': ('Match a cartridge to an adapter by SHA-256', ('rom',)),
-        'verify-adapter': ('Verify a game adapter’s packaged patch and playthroughs', ()),
-        'review-adapter': ('Report level design findings and run shortcut checks', ()),
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
-        'extend-mighty': ('Build Breakwater as a native Mighty Final Fight round', ('rom', 'output')),
-        'extend-chase': ('Build Chase with an appended stage and export its BPS patch', ('output',)),
-        'extend-stallar': ('Append columns to Stallar’s opening from the released ROM', ('rom', 'output')),
-        'extend-mitsume': ('Insert an authored area into the supported Mitsume ROM', ('rom', 'output')),
-        'extend-batman': ('Insert Switchyard Relay and build its BPS patch', ('rom', 'output')),
         'prove-embedded': ('Build and verify the original embedded-stage demo', ('output',)),
     }
     for action, (help_text, positionals) in arguments.items():
@@ -147,17 +135,8 @@ def cli():
     for action in ('replace-fds', 'write-chr'):
         options.choices[action].add_argument('--sha256', required=True)
     options.choices['make-patch'].add_argument('--format', choices=['bps', 'ips'], default='bps')
-    options.choices['extend-mighty'].add_argument('--stage', type=Path, default=mighty_native.STAGE)
-    options.choices['extend-mighty'].add_argument('--quick-play', action='store_true')
-    options.choices['extend-chase'].add_argument('--stage', type=Path, default=chase.STAGE)
-    options.choices['extend-stallar'].add_argument('--stage', type=Path, default=stallar.STAGE)
-    options.choices['extend-mitsume'].add_argument('--stage', type=Path, default=mitsume.STAGE)
-    options.choices['extend-batman'].add_argument('--stage', type=Path, default=batman.STAGE)
     for action in ('verify-corpus', 'find-level-counter', 'verify-level-counter', 'propose-scene-profile', 'install-scene'):
         options.choices[action].add_argument('--mesen', type=Path)
-    for action in ('export-native-stage', 'build-native-stage'):
-        options.choices[action].add_argument('--adapter', required=True, choices=adapters.NATIVE_STAGE_ADAPTERS)
-    options.choices['export-native-stage'].add_argument('--screen', type=integer, action='append', required=True)
     options.choices['find-level-counter'].add_argument('--cartridge-ram', action='store_true')
     options.choices['find-level-counter'].add_argument('--allow-partial', action='store_true')
     options.choices['install-scene'].add_argument('--replay', type=Path, help='Cold-boot coverage replay for an RTS hook')
@@ -168,13 +147,6 @@ def cli():
     options.choices['prove-embedded'].add_argument('--stage', type=Path, default=embedded.STAGE)
     options.choices['prove-embedded'].add_argument('--mesen', type=Path)
     options.choices['prove-embedded'].add_argument('--mapper', type=int, choices=(1, 2, 4), default=2)
-    options.choices['verify-adapter'].add_argument('adapter', choices=adapters.ADAPTERS)
-    options.choices['verify-adapter'].add_argument('--rom', type=Path)
-    options.choices['review-adapter'].add_argument('adapter', choices=adapters.ADAPTERS)
-    options.choices['review-adapter'].add_argument('--rom', type=Path, required=True)
-    options.choices['review-adapter'].add_argument('--stage', type=Path)
-    options.choices['review-adapter'].add_argument('--target', type=Path)
-    options.choices['review-adapter'].add_argument('--replay', type=Path)
     args = parser.parse_args()
 
     try:
@@ -290,16 +262,6 @@ def cli():
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
                 report = profile_assistant.propose(read_binary(args.rom), trace, read_json(args.spec), args.mesen)
                 write_json(args.output, report)
-            case 'export-native-stage':
-                adapter = adapters.NATIVE_STAGE_ADAPTERS[args.adapter]
-                write_json(args.output, adapter.extract(read_binary(args.rom), args.screen))
-            case 'build-native-stage':
-                adapter = adapters.NATIVE_STAGE_ADAPTERS[args.adapter]
-                target, patch, report = adapter.build(read_binary(args.rom), read_json(args.spec))
-                args.output.mkdir(parents=True, exist_ok=True)
-                (args.output / 'native-stage.nes').write_bytes(target)
-                (args.output / 'native-stage.bps').write_bytes(patch)
-                write_json(args.output / 'build.json', report)
             case 'verify-corpus':
                 write_json(args.output, hook_corpus.run(args.manifest, args.mesen))
             case 'verify-hook':
@@ -347,31 +309,6 @@ def cli():
             case 'apply-patch':
                 target, _ = patches.apply(read_binary(args.base), read_binary(args.patch, 16 * 1024 * 1024))
                 args.output.write_bytes(target)
-            case 'adapters':
-                print(emit_json(adapters.catalog()), end='')
-            case 'identify-adapter':
-                print(emit_json(adapters.identify(read_binary(args.rom))), end='')
-            case 'verify-adapter':
-                adapter = adapters.get(args.adapter)
-                print(emit_json(adapters.verify(adapter, read_binary(args.rom) if args.rom else None)), end='')
-            case 'review-adapter':
-                adapter = adapters.get(args.adapter)
-                description = adapter.describe()
-                if not description.get('stage_review'):
-                    raise ForgeError('Stage review is unavailable for this adapter.')
-                if args.replay and not args.target:
-                    raise ForgeError('Supply the patched cartridge with --target to review a replay.')
-                stage = read_json(args.stage) if args.stage else description['manifest']
-                report = adapter.review_map(stage, read_binary(args.rom))
-                if report is None:
-                    raise ForgeError('Map review is unavailable for this stage layout.')
-                result = {'sections': [{key: value for key, value in section.items()
-                                        if key not in ('image', 'collision')}
-                                       for section in report['sections']]}
-                if args.target:
-                    trace = replay.parse_trace(read_binary(args.replay, replay.MAX_TRACE)) if args.replay else None
-                    result['gameplay'] = adapter.review_play(read_binary(args.target), trace)
-                print(emit_json(result), end='')
             case 'replay':
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
                 print(emit_json(replay.run(read_binary(args.rom), trace)), end='')
@@ -387,40 +324,6 @@ def cli():
                     write_json(args.output, trace)
                     report.update(replay_path=str(args.output), route_frames=trace['frames'])
                 print(emit_json(report), end='')
-            case 'extend-chase':
-                print(emit_json(chase.extend(args.output, args.stage)), end='')
-            case 'extend-stallar':
-                _, target, patch, report = stallar.build_extension(read_json(args.stage), read_binary(args.rom))
-                args.output.mkdir(parents=True, exist_ok=True)
-                (args.output / 'Stallar-Extended.nes').write_bytes(target)
-                (args.output / 'Stallar-Extended.bps').write_bytes(patch)
-                write_json(args.output / 'build.json', report)
-                print(emit_json(report), end='')
-            case 'extend-mitsume':
-                _, target, patch, report = mitsume.build_extension(read_json(args.stage), read_binary(args.rom))
-                args.output.mkdir(parents=True, exist_ok=True)
-                (args.output / 'Mitsume-Extended.nes').write_bytes(target)
-                (args.output / 'Mitsume-Extended.bps').write_bytes(patch)
-                write_json(args.output / 'build.json', report)
-                print(emit_json(report), end='')
-            case 'extend-batman':
-                output = args.output / 'Batman-Extended.nes'
-                if output.resolve() == args.rom.resolve() or (output.exists() and output.samefile(args.rom)):
-                    raise ForgeError('Choose an output directory that preserves the original ROM.')
-                _, target, patch, report = batman.build_extension(read_json(args.stage), read_binary(args.rom))
-                args.output.mkdir(parents=True, exist_ok=True)
-                output.write_bytes(target)
-                (args.output / 'Batman-Extended.bps').write_bytes(patch)
-                write_json(args.output / 'build.json', report)
-                print(emit_json(report), end='')
-            case 'extend-mighty':
-                target, patch, report = mighty_native.build(read_binary(args.rom), read_json(args.stage),
-                                                            quick_play=args.quick_play)
-                args.output.mkdir(parents=True, exist_ok=True)
-                name = 'Breakwater-Quick-Play' if args.quick_play else 'Breakwater'
-                (args.output / f'{name}.nes').write_bytes(target)
-                (args.output / f'{name}.bps').write_bytes(patch)
-                write_json(args.output / 'build.json', report)
             case 'prove-embedded':
                 base, target, patch, baseline, extension, report = embedded.prove(read_json(args.stage), args.mesen, mapper=args.mapper)
                 args.output.mkdir(parents=True, exist_ok=True)

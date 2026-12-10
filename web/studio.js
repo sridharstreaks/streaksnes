@@ -13,7 +13,7 @@ const tiles = {
   '*': ['Core', '◆'], D: ['Exit', '▣'], X: ['Hazard', '×'],
 };
 const state = {project: null, selected: 0, brush: '#', base: null, build: null, review: null,
-  tab: 'adapter', cartridge: null, rom: null, romName: '', start: 0, page: [], tile: 0, ink: 3, edits: new Map()};
+  tab: 'project', cartridge: null, rom: null, romName: '', start: 0, page: [], tile: 0, ink: 3, edits: new Map()};
 const defaultPixelColors = ['#171825', '#5a5270', '#b07d97', '#ffbb9c'];
 let pixelColors = defaultPixelColors;
 
@@ -265,11 +265,7 @@ const projectPlayer = new Playtest('project-player', (label, error) => {
 const romPlayer = new Playtest('rom-player', (label, error) => {
   if (error) status('rom', 'Cartridge loaded. Emulator: ' + error.message, true);
 });
-const adapterPlayer = new Playtest('adapter-player', (label, error) => {
-  if (error) $('adapter-preview-status').textContent = 'Emulator: ' + error.message;
-});
-const players = {project: projectPlayer, rom: romPlayer, adapter: adapterPlayer};
-adapterPlayer.visible = true;
+const players = {project: projectPlayer, rom: romPlayer};
 
 function frame(now) {
   for (const player of Object.values(players)) player.tick(now);
@@ -300,7 +296,7 @@ window.addEventListener('blur', () => players[state.tab]?.release());
 
 function tab(name) {
   state.tab = name;
-  for (const id of ['project', 'rom', 'disk', 'adapter']) {
+  for (const id of ['project', 'rom', 'disk']) {
     const active = name === id;
     $(id + '-workspace').hidden = !active;
     $('show-' + id).classList.toggle('active', active);
@@ -317,7 +313,6 @@ click('show-project', () => {
 });
 click('show-rom', () => tab('rom'));
 click('show-disk', () => tab('disk'));
-click('show-adapter', () => tab('adapter'));
 
 function room() { return state.project.rooms[state.selected]; }
 
