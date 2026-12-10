@@ -51,7 +51,7 @@ def make_data(project):
         byte_list('spawn_row', (spawn // width for spawn in spawns)),
         byte_list('room_cores', (''.join(r['map']).count('*') for r in rooms)),
         byte_list('room_theme', (list(THEMES).index(r['theme']) for r in rooms)),
-        *[byte_list(f'palette_{letter}', (scheme[i] for scheme in THEMES.values()))
+        *[byte_list(f'palette_{letter}', (subpalette[i] for theme in THEMES.values() for subpalette in theme))
           for i, letter in enumerate('abc')],
         byte_list('cell_x_lo', (36 + i % width * 16 & 255 for i in range(HEIGHT * width))),
         byte_list('cell_x_hi', (36 + i % width * 16 >> 8 for i in range(HEIGHT * width))),

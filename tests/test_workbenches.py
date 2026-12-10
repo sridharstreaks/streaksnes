@@ -262,5 +262,37 @@ class EnemyEngineTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode())
 
 
+class AttributeTableTest(unittest.TestCase):
+    def test_cell_types_select_background_subpalettes(self):
+        rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * 8 + ['#' * 12]
+        rows[1] = '#S' + '.' * 9 + '#'
+        rows[2] = '#..*.......#'
+        for y in (4, 5, 6):
+            rows[y] = '#' + '.' * 3 + '###' + '.' * 4 + '#'
+        rows[8] = '#' + '.' * 9 + 'D#'
+        project = {'version': 1, 'title': 'ATTR TEST',
+                   'rooms': [{'name': 'ATTRIBUTE HALL', 'theme': 'tidal', 'map': rows}]}
+        binary = build.compile_project(project)
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('Node.js is required for the JSNES check')
+        script = """
+          const assert = require('node:assert/strict');
+          const {NES, Controller} = require('./web/vendor/jsnes.js');
+          const nes = new NES({emulateSound: false});
+          nes.loadROM(require('node:fs').readFileSync(0).toString('latin1'));
+          const frames = n => { for (let i = 0; i < n; i++) nes.frame(); };
+          frames(85);
+          nes.buttonDown(1, Controller.BUTTON_START); frames(3); nes.buttonUp(1, Controller.BUTTON_START);
+          frames(10);
+          assert.equal(nes.ppu.vramMem[0x23DB], 0x55, 'wall block uses subpalette 1 in all quadrants');
+          assert.equal(nes.ppu.vramMem[0x23E5], 0, 'open floor uses subpalette 0');
+          assert.notEqual(nes.ppu.vramMem[0x3F02], nes.ppu.vramMem[0x3F06], 'subpalettes differ');
+        """
+        result = subprocess.run([node, '-e', script], cwd=EXAMPLES.parent, input=binary,
+                                capture_output=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+
+
 if __name__ == '__main__':
     unittest.main()

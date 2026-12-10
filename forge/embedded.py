@@ -187,7 +187,7 @@ def compile_room(title, room, number, host_symbols, address, *, art=None):
     runtime = source('depot-stage.asm')
     if art is not None:
         runtime = art.room_runtime(runtime)
-    colors = THEMES[room['theme']] if art is None else art.palette[1:4]
+    colors = THEMES[room['theme']][0] if art is None else art.palette[1:4]
     compiled = asm.assemble('\n'.join((*symbols, runtime, *panels,
                                      build.byte_list('dialogue_lo', [f'<page_{i}' for i in pages] or [0]),
                                      build.byte_list('dialogue_hi', [f'>page_{i}' for i in pages] or [0]),

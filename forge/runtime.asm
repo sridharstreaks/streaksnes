@@ -48,6 +48,8 @@ draw_hi = $23
 draw_tile = $24
 draw_col = $25
 enemy_count = $26
+t_col = $27
+attr_rows = $28
 enemy_pos = $0400
 enemy_dir = $0408
 room_map = $0300
@@ -444,13 +446,17 @@ show_screen:
     sta ppu_ctrl
     rts
 
-; X selects the background palette group. Every hardware subpalette
-; gets the same colors within its group for a predictable zeroed attribute table.
+; X selects the theme. Each theme has four background subpalettes and the
+; attribute table picks one per 16 x 16 cell.
 palette:
     lda #$3f
     sta ppu_addr
     lda #0
     sta ppu_addr
+    txa
+    asl a
+    asl a
+    tax
     ldy #4
 write_bg:
     lda #$0f
@@ -461,6 +467,7 @@ write_bg:
     sta ppu_data
     lda palette_c,x
     sta ppu_data
+    inx
     dey
     bne write_bg
     ldx #0
@@ -643,6 +650,7 @@ draw_column:
     asl a
     clc
     adc #4
+    sta t_col
     cmp #32
     bcs column_nt2
     clc
@@ -702,6 +710,91 @@ column_tile:
     inx
     cpx #10
     bne column_loop
+    jmp draw_attribute
+
+; Rebuild the attribute byte that covers this column's cell pair. Each byte
+; holds four 2-bit subpalette entries for the four cells it spans.
+draw_attribute:
+    lda t_col
+    cmp #32
+    bcs attribute_nt2
+    lda #$23
+    jmp attribute_hi
+attribute_nt2:
+    lda #$27
+attribute_hi:
+    sta draw_hi
+    lda t_col
+    lsr a
+    lsr a
+    and #7
+    clc
+    adc #$c8
+    sta draw_lo
+    lda t_col
+    lsr a
+    and #1
+    sta attr_rows
+    lda draw_col
+    sec
+    sbc attr_rows
+    tay
+    lda #5
+    sta attr_rows
+attribute_loop:
+    lda room_map,y
+    tax
+    lda cell_color,x
+    sta draw_tile
+    iny
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    tya
+    clc
+    adc #room_width-1
+    tay
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    iny
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    lda draw_hi
+    sta ppu_addr
+    lda draw_lo
+    sta ppu_addr
+    lda draw_tile
+    sta ppu_data
+    lda draw_lo
+    clc
+    adc #8
+    sta draw_lo
+    tya
+    clc
+    adc #room_width-1
+    tay
+    dec attr_rows
+    bne attribute_loop
     rts
 
 ; Keep the player inside a two-cell dead zone and queue one column redraw.
@@ -861,6 +954,11 @@ emit_sprite:
 
 sprite_palette:
     .byte $0f,$11,$2c,$30,$0f,$17,$28,$38,$0f,$05,$16,$36,$0f,$01,$10,$30
+
+; Tile value to background subpalette: floor 0, wall 1, exit 2, hazard 3.
+cell_color:
+    .byte 0,0,0,0,0,1,0,0,0,2,0,0,0,3,0,0
+    .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 ; 36 notes from C3 to B5. Index 0 is C3.
 period_lo:
