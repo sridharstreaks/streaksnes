@@ -96,6 +96,9 @@ def run(binary, trace, frame):
     dump = json.loads(completed.stdout)
     patterns = (binary[cart.chr_offset:cart.chr_offset + cart.chr_bytes]
                 if cart.chr_bytes else b64decode(dump['chr']))
+    table = dump.get('bg_pattern_table', 0) * 0x1000
+    if table and len(patterns) > table:
+        patterns = patterns[table:]
     nametable, palette = dump['nametable'], dump['palette']
     return {
         'frame': dump['frame'],

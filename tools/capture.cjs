@@ -41,11 +41,22 @@ function capture(rom, trace, frame) {
   }
 
   const ppu = nes.ppu;
-  const nametable = [...ppu.nameTable[0].tile.slice(0, 960), ...ppu.vramMem.slice(0x23C0, 0x2400)];
+  const displayed = ppu.ntable1[ppu.f_nTblAddress & 3];
+  const table = ppu.nameTable[displayed];
+  const attribAt = (tileRow, tileColumn) => (table.attrib[tileRow * 32 + tileColumn] >> 2) & 3;
+  const nametable = [...table.tile.slice(0, 960)];
+  for (let row = 0; row < 8; row++) {
+    for (let column = 0; column < 8; column++) {
+      nametable.push(attribAt(row * 4, column * 4) | attribAt(row * 4, column * 4 + 2) << 2
+        | attribAt(row * 4 + 2, column * 4) << 4 | attribAt(row * 4 + 2, column * 4 + 2) << 6);
+    }
+  }
   const chr = Buffer.from(ppu.vramMem.slice(0, 8192));
   return {
     frame,
     nametable,
+    nametable_index: displayed,
+    bg_pattern_table: ppu.f_bgPatternTable,
     palette: ppu.vramMem.slice(0x3F00, 0x3F20),
     chr: chr.toString('base64'),
   };
