@@ -2,7 +2,7 @@
 
 import json
 
-from .project import CELLS, HEIGHT, MAX_ROOMS, THEMES, WIDTH, ForgeError, validate
+from .project import CELLS, HEIGHT, MAX_ROOMS, MAX_WIDTH, MIN_WIDTH, THEMES, WIDTH, ForgeError, validate
 
 # Flip, rotation and hex-rotation flags live above the tile ID.
 FLAGS = 0xF0000000
@@ -65,20 +65,23 @@ def layer_data(tiled, name=None):
     return data
 
 
-def import_map(tiled, legend=None, *, layer=None, title=None, theme=None):
+def import_map(tiled, legend=None, *, layer=None, title=None, theme=None, room_width=None):
     """Cut a finite orthogonal Tiled map into 12 x 10 rooms, row-major."""
     if not isinstance(tiled, dict) or tiled.get('orientation') != 'orthogonal' or tiled.get('infinite') is not False:
         raise ForgeError('Use a finite orthogonal Tiled JSON map.')
+    properties = map_properties(tiled)
     width, height = tiled.get('width'), tiled.get('height')
     if type(width) is not int or type(height) is not int or not width or not height:
         raise ForgeError('The Tiled map has no usable size.')
-    if width % WIDTH or height % HEIGHT:
-        raise ForgeError(f'The Tiled map needs a width divisible by {WIDTH} and a height divisible by {HEIGHT}.')
-    count = width // WIDTH * height // HEIGHT
+    room_width = room_width or properties.get('room_width') or WIDTH
+    if type(room_width) is not int or not MIN_WIDTH <= room_width <= MAX_WIDTH:
+        raise ForgeError(f'Room width must be {MIN_WIDTH}-{MAX_WIDTH}.')
+    if width % room_width or height % HEIGHT:
+        raise ForgeError(f'The Tiled map needs a width divisible by {room_width} and a height divisible by {HEIGHT}.')
+    count = width // room_width * height // HEIGHT
     if not 1 <= count <= MAX_ROOMS:
         raise ForgeError(f'This map cuts into {count} rooms; a project holds 1-{MAX_ROOMS}.')
     data = layer_data(tiled, layer)
-    properties = map_properties(tiled)
     if legend is None:
         legend = json.loads(properties['legend']) if isinstance(properties.get('legend'), str) else None
     legend = read_legend(legend)
@@ -88,12 +91,12 @@ def import_map(tiled, legend=None, *, layer=None, title=None, theme=None):
     rooms = []
     index = 0
     for room_row in range(height // HEIGHT):
-        for room_column in range(width // WIDTH):
+        for room_column in range(width // room_width):
             rows = []
             for y in range(HEIGHT):
                 line = []
-                for x in range(WIDTH):
-                    value = data[(room_row * HEIGHT + y) * width + room_column * WIDTH + x]
+                for x in range(room_width):
+                    value = data[(room_row * HEIGHT + y) * width + room_column * room_width + x]
                     if type(value) is not int:
                         raise ForgeError('The Tiled layer contains a non-numeric tile entry.')
                     tile = value & ~FLAGS & 0xFFFFFFFF
@@ -105,7 +108,10 @@ def import_map(tiled, legend=None, *, layer=None, title=None, theme=None):
             room_theme = theme or (themes[index] if index < len(themes) and themes[index] in THEMES else 'tidal')
             rooms.append({'name': name, 'theme': room_theme, 'map': rows})
             index += 1
-    return validate({'version': 1, 'title': title, 'rooms': rooms})
+    project = {'version': 1, 'title': title, 'rooms': rooms}
+    if room_width != WIDTH:
+        project['room_width'] = room_width
+    return validate(project)
 
 
 def export_map(project, legend=None):
@@ -119,12 +125,13 @@ def export_map(project, legend=None):
         if missing:
             raise ForgeError(f'The export legend is missing {", ".join(missing)}.')
     rooms = project['rooms']
-    width, height = WIDTH * len(rooms), HEIGHT
+    room_width = project.get('room_width', WIDTH)
+    width, height = room_width * len(rooms), HEIGHT
     data = [0] * (width * height)
     for index, room in enumerate(rooms):
         for y, row in enumerate(room['map']):
             for x, cell in enumerate(row):
-                data[y * width + index * WIDTH + x] = pairs[cell]
+                data[y * width + index * room_width + x] = pairs[cell]
     return {
         'type': 'map', 'version': '1.10', 'tiledversion': '1.10.2',
         'orientation': 'orthogonal', 'renderorder': 'right-down', 'infinite': False,
@@ -141,6 +148,7 @@ def export_map(project, legend=None):
         }],
         'properties': [
             {'name': 'title', 'type': 'string', 'value': project['title']},
+            {'name': 'room_width', 'type': 'int', 'value': room_width},
             {'name': 'legend', 'type': 'string', 'value': json.dumps({str(number): cell for cell, number in sorted(pairs.items())})},
             {'name': 'room_names', 'type': 'string', 'value': json.dumps([room['name'] for room in rooms])},
             {'name': 'room_themes', 'type': 'string', 'value': json.dumps([room['theme'] for room in rooms])},

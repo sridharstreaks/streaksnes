@@ -101,6 +101,7 @@ def cli():
     options.choices['import-tiled'].add_argument('--layer')
     options.choices['import-tiled'].add_argument('--title')
     options.choices['import-tiled'].add_argument('--theme', choices=list(THEMES))
+    options.choices['import-tiled'].add_argument('--room-width', type=int)
     options.choices['export-tiled'].add_argument('--legend', type=Path)
     for action in ('disassemble', 'explain-prg'):
         options.choices[action].add_argument('--offset', type=integer, default=0)
@@ -180,7 +181,8 @@ def cli():
             case 'import-tiled':
                 legend = read_json(args.legend) if args.legend else None
                 write_json(args.output, tiled.import_map(read_json(args.map), legend, layer=args.layer,
-                                                         title=args.title, theme=args.theme))
+                                                         title=args.title, theme=args.theme,
+                                                         room_width=args.room_width))
             case 'export-tiled':
                 legend = read_json(args.legend) if args.legend else None
                 write_json(args.output, tiled.export_map(read_json(args.project), legend))

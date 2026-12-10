@@ -321,7 +321,7 @@ function heading() {
   $('project-heading').textContent = name || 'Untitled';
   const count = state.project.rooms.length;
   $('project-meta').textContent = count + (count === 1 ? ' room' : ' rooms') + ' · NROM · 256 × 240';
-  $('add-room').disabled = count >= 16;
+  $('add-room').disabled = count >= 64;
 }
 
 function roomList() {
@@ -350,14 +350,15 @@ function renderCell(button, value, x, y) {
 function paint(x, y) {
   const item = room();
   const value = state.brush;
+  const width = item.map[0].length;
   if (item.map[y][x] === value) return;
   const set = (xx, yy, next) => {
     item.map[yy] = item.map[yy].slice(0, xx) + next + item.map[yy].slice(xx + 1);
-    renderCell($('map').children[yy * 12 + xx], next, xx, yy);
+    renderCell($('map').children[yy * width + xx], next, xx, yy);
   };
   if (value === 'S' || value === 'D') {
     const previous = item.map.join('').indexOf(value);
-    if (previous >= 0) set(previous % 12, Math.floor(previous / 12), '.');
+    if (previous >= 0) set(previous % width, Math.floor(previous / width), '.');
   }
   set(x, y, value);
   dirty();
@@ -368,10 +369,11 @@ function loadEditor() {
   $('room-name').value = room().name;
   $('theme').value = room().theme;
   $('map').dataset.theme = room().theme;
+  $('map').style.gridTemplateColumns = 'repeat(' + room().map[0].length + ', minmax(0, 1fr))';
   $('map').replaceChildren(...room().map.flatMap((row, y) => Array.from(row, (tile, x) => {
     const button = make('button');
     button.type = 'button';
-    button.disabled = x === 0 || y === 0 || x === 11 || y === 9;
+    button.disabled = x === 0 || y === 0 || x === row.length - 1 || y === room().map.length - 1;
     renderCell(button, tile, x, y);
     button.addEventListener('click', () => paint(x, y));
     return button;
@@ -400,8 +402,12 @@ function setProject(project, base = null) {
 }
 
 function newRoom(name = 'RELAY ENTRY') {
-  return {name, theme: 'tidal', map: ['############', '#S........D#', '#..........#', '#....*.....#',
-    '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############']};
+  const width = state.project?.room_width || 12;
+  const rows = ['#'.repeat(width), ...Array(8).fill('#' + '.'.repeat(width - 2) + '#'), '#'.repeat(width)];
+  rows[1] = '#S' + '.'.repeat(width - 3) + '#';
+  rows[8] = '#' + '.'.repeat(width - 3) + 'D#';
+  rows[4] = '#' + '.'.repeat(4) + '*' + '.'.repeat(width - 6) + '#';
+  return {name, theme: 'tidal', map: rows};
 }
 
 async function buildProject() {
@@ -469,6 +475,17 @@ onFile('open-project', 'project', async file => {
 click('download-project', () => download(filename(state.project.title) + '.json', state.project));
 click('download-rom', () => download(filename(state.project.title) + '.nes', state.build.rom, true));
 click('download-patch', () => download(filename(state.project.title) + '.bps', state.build.patch, true));
+onFile('import-tiled', 'project', async file => {
+  const result = await api('import-tiled', {map: await fileJSON(file)});
+  setProject(result.project);
+  await buildProject();
+  $('tiled-status').textContent = 'Imported ' + result.project.rooms.length + (result.project.rooms.length === 1 ? ' room' : ' rooms') + ' from Tiled.';
+});
+click('export-tiled', task('project', async () => {
+  const result = await api('export-tiled', {project: state.project});
+  download(filename(state.project.title) + '.tmj', result.map);
+  $('tiled-status').textContent = 'Exported a ' + result.map.width + ' × ' + result.map.height + ' tile map for Tiled.';
+}));
 
 for (const [value, [name, icon]] of Object.entries(tiles)) {
   const button = make('button');

@@ -4,6 +4,7 @@ import json
 import unittest
 
 from forge import asm, build, prg
+from forge.project import ForgeError
 from forge.resources import ROOT
 
 
@@ -51,6 +52,23 @@ class AssemblerTest(unittest.TestCase):
             rooms.append({'name': f'ROOM {index + 1:02d}', 'theme': 'tidal', 'map': rows})
         project = {'version': 1, 'title': 'CAPACITY TEST', 'rooms': rooms}
         self.assertEqual(build.reopen(build.compile_project(project)), project)
+
+    def test_wide_project_builds_and_reopens(self):
+        width = 24
+        rows = ['#' * width] + ['#' + '.' * (width - 2) + '#'] * 8 + ['#' * width]
+        rows[1] = '#S' + '.' * (width - 3) + '#'
+        rows[4] = '#' + '.' * 10 + '*' + '.' * (width - 13) + '#'
+        rows[8] = '#' + '.' * (width - 3) + 'D#'
+        project = {'version': 1, 'room_width': width, 'title': 'WIDE',
+                   'rooms': [{'name': 'WIDE HALL', 'theme': 'tidal', 'map': rows}]}
+        binary = build.compile_project(project)
+        self.assertEqual(build.reopen(binary), project)
+        with self.assertRaisesRegex(ForgeError, 'Room width'):
+            build.compile_project({**project, 'room_width': 11})
+        with self.assertRaisesRegex(ForgeError, 'Room width'):
+            build.compile_project({**project, 'room_width': 25})
+        with self.assertRaisesRegex(ForgeError, '16 cells'):
+            build.compile_project({**project, 'room_width': 16})
 
     def test_expression_and_layout_directives(self):
         source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'

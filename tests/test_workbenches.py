@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 from forge import bps, build, completion, fds, ips, patches, prg, quality, replay, rom, terrain
@@ -96,7 +97,7 @@ class CompletionTest(unittest.TestCase):
 class ProgramTest(unittest.TestCase):
     def test_vector_walk_and_cdl_preserve_provenance(self):
         offset = PLAN['edits'][0]['offset']
-        traced = prg.trace(BASE)
+        traced = prg.trace(BASE, count=4096)
         item = next(item for item in traced['instructions'] if item['prg_offset'] == offset)
         self.assertEqual((item['mnemonic'], item['operand'], item['evidence']),
                          ('LDA', '#$07', 'Static path from vector'))
@@ -188,6 +189,37 @@ class ExpandedPatchTest(unittest.TestCase):
         patch = bps.create(source, target, append_from=512)
         self.assertEqual(bps.apply(source, patch), target)
         self.assertLess(len(patch), len(appended) // 4)
+
+
+class ScrollingEngineTest(unittest.TestCase):
+    def test_wide_room_project_plays_through_in_emulation(self):
+        width = 24
+
+        def wide_room(name):
+            rows = ['#' * width] + ['#' + '.' * (width - 2) + '#'] * 8 + ['#' * width]
+            rows[1] = '#S' + '.' * (width - 3) + '#'
+            rows[4] = '#' + '.' * 10 + '*' + '.' * (width - 13) + '#'
+            rows[8] = '#' + '.' * (width - 3) + 'D#'
+            return {'name': name, 'theme': 'foundry', 'map': rows}
+
+        project = {'version': 1, 'room_width': width, 'title': 'WIDE RELAY',
+                   'rooms': [wide_room('WIDE HALL'), wide_room('SCROLL WAY')]}
+        binary = build.compile_project(project)
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('Node.js is required for the JSNES playtest')
+        with tempfile.TemporaryDirectory() as directory:
+            rom_path = Path(directory) / 'wide.nes'
+            project_path = Path(directory) / 'wide.json'
+            rom_path.write_bytes(binary)
+            project_path.write_text(json.dumps(project), encoding='utf-8')
+            result = subprocess.run([node, 'tools/playtest.cjs', str(rom_path), str(project_path)],
+                                    cwd=EXAMPLES.parent, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['result'], 'pass')
+        self.assertTrue(report['victory_screen'])
+        self.assertEqual(len(report['rooms']), 2)
 
 
 if __name__ == '__main__':

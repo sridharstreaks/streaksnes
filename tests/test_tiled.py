@@ -76,3 +76,15 @@ class TiledTest(unittest.TestCase):
     def test_room_capacity_limit_is_enforced(self):
         with self.assertRaisesRegex(ForgeError, '1-64'):
             tiled.import_map(grid_map(8, 9), LEGEND)  # 72 rooms
+
+    def test_wide_project_round_trips(self):
+        width = 24
+        rows = ['#' * width] + ['#' + '.' * (width - 2) + '#'] * 8 + ['#' * width]
+        rows[1] = '#S' + '.' * (width - 3) + '#'
+        rows[4] = '#' + '.' * 10 + '*' + '.' * (width - 13) + '#'
+        rows[8] = '#' + '.' * (width - 3) + 'D#'
+        wide = {'version': 1, 'room_width': width, 'title': 'WIDE RELAY',
+                'rooms': [{'name': 'WIDE HALL', 'theme': 'foundry', 'map': rows}]}
+        exported = tiled.export_map(wide)
+        self.assertEqual(exported['width'], width)
+        self.assertEqual(tiled.import_map(exported), wide)

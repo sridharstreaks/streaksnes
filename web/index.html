@@ -79,6 +79,17 @@
             </form>
             <section id="review" class="review" hidden aria-label="Review proposed changes"></section>
           </section>
+          <details class="panel" id="map-exchange">
+            <summary>Map exchange (Tiled)</summary>
+            <div class="bench-body">
+              <p class="bench-note">Import a Tiled JSON map as rooms, or export this project to edit it in Tiled. The legend and room metadata travel with the map.</p>
+              <div class="actions">
+                <label class="button file-button">Import Tiled map<input type="file" id="import-tiled" accept=".tmj,.json"></label>
+                <button type="button" id="export-tiled">Export Tiled map</button>
+              </div>
+              <p id="tiled-status" class="bench-note" role="status"></p>
+            </div>
+          </details>
         </div>
         <aside class="panel preview" aria-labelledby="preview-title">
           <div class="panel-heading">

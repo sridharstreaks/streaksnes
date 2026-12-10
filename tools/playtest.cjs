@@ -29,16 +29,15 @@ const tap = (direction, held = 1, released = 2) => {
   frames(released);
 };
 
-const directions = [['UP', -12], ['DOWN', 12], ['LEFT', -1], ['RIGHT', 1]];
-
 // The source map provides a route. Every move is then executed through the
 // controller port and checked against the cartridge's live CPU memory.
-function route(grid, from, target) {
+function route(grid, from, target, width) {
+  const steps = [['UP', -width], ['DOWN', width], ['LEFT', -1], ['RIGHT', 1]];
   const visited = new Set([from]);
   const queue = [[from, []]];
   for (const [at, path] of queue) {
     if (at === target) return path;
-    for (const [direction, delta] of directions) {
+    for (const [direction, delta] of steps) {
       const next = at + delta;
       if (next < 0 || next >= grid.length || visited.has(next) || '#X'.includes(grid[next])) continue;
       visited.add(next);
@@ -64,7 +63,7 @@ for (const [index, room] of project.rooms.entries()) {
   assert.equal(read('remaining'), cores.length, 'Initial core count');
   let moves = 0;
   for (const target of [...cores, grid.indexOf('D')]) {
-    const path = route(grid, read('player'), target);
+    const path = route(grid, read('player'), target, room.map[0].length);
     for (const [direction, next] of path) {
       tap(direction);
       moves++;

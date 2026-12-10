@@ -25,16 +25,28 @@ cores = $08
 cooldown = $09
 candidate = $0a
 row = $0b
-part = $0c
-map_index = $0d
-column = $0e
-tile = $0f
 sprite_index = $10
 sprite_y = $11
 sprite_x = $12
 anim = $13
 sprite_type = $14
 sprite_style = $15
+music_ptr = $16
+music_ptr_hi = $17
+music_wait = $18
+music_mute = $19
+music_bass = $1a
+player_col = $1b
+player_row = $1c
+next_col = $1d
+next_row = $1e
+camera = $1f
+camera_px = $20
+pending_col = $21
+draw_lo = $22
+draw_hi = $23
+draw_tile = $24
+draw_col = $25
 room_map = $0300
 oam = $0200
 
@@ -65,8 +77,9 @@ clear_ram:
     inx
     bne clear_ram
     jsr wait_vblank
-    lda #1
+    lda #$05
     sta apu_status
+    jsr init_music
     jsr draw_card
 main:
     lda frame
@@ -75,6 +88,7 @@ main:
     sta frame
     inc anim
     jsr read_pad
+    jsr tick_music
     lda mode
     cmp #1
     beq play
@@ -98,12 +112,32 @@ play:
 
 nmi:
     pha
+    txa
+    pha
+    tya
+    pha
     lda #0
     sta oam_addr
     lda #2
     sta oam_dma
+    lda pending_col
+    cmp #$ff
+    beq nmi_scroll
+    ldx pending_col
+    jsr draw_column
+    lda #$ff
+    sta pending_col
+nmi_scroll:
+    lda camera_px
+    sta ppu_scroll
+    lda #0
+    sta ppu_scroll
     lda #1
     sta frame
+    pla
+    tay
+    pla
+    tax
     pla
 irq:
     rti
@@ -144,34 +178,34 @@ directional:
 take_step:
     lda #7
     sta cooldown
+    lda player_col
+    sta next_col
+    lda player_row
+    sta next_row
     lda pad
     and #1
     beq test_left
-    lda player
-    clc
-    adc #1
+    inc next_col
     jmp enter_cell
 test_left:
     lda pad
     and #2
     beq test_down
-    lda player
-    sec
-    sbc #1
+    dec next_col
     jmp enter_cell
 test_down:
     lda pad
     and #4
     beq go_up
-    lda player
-    clc
-    adc #12
+    inc next_row
     jmp enter_cell
 go_up:
-    lda player
-    sec
-    sbc #12
+    dec next_row
 enter_cell:
+    ldx next_row
+    lda row_base,x
+    clc
+    adc next_col
     tay
     sta candidate
     lda room_map,y
@@ -179,8 +213,14 @@ enter_cell:
     beq move_done
     cmp #13
     beq damaged
+    lda next_col
+    sta player_col
+    lda next_row
+    sta player_row
     lda candidate
     sta player
+    jsr follow_camera
+    ldy candidate
     lda room_map,y
     cmp #21
     beq collect
@@ -221,6 +261,77 @@ play_sound:
     sta pulse_envelope
     lda #$08
     sta pulse_length
+    lda #30
+    sta music_mute
+    rts
+
+; Two-channel music: pulse melody and triangle bass. Each song entry is
+; melody note, bass note ($fe rests) and duration in frames; $ff loops.
+init_music:
+    lda #$bf
+    sta pulse_envelope
+    lda #$08
+    sta $4001
+    lda #$ff
+    sta $4008
+    lda #<song
+    sta music_ptr
+    lda #>song
+    sta music_ptr_hi
+    lda #1
+    sta music_wait
+    rts
+
+tick_music:
+    lda music_mute
+    beq music_tick
+    dec music_mute
+    rts
+music_tick:
+    dec music_wait
+    bne music_done
+    ldy #0
+music_read:
+    lda (music_ptr),y
+    cmp #$ff
+    bne music_entry
+    lda #<song
+    sta music_ptr
+    lda #>song
+    sta music_ptr_hi
+    jmp music_read
+music_entry:
+    tax
+    iny
+    lda (music_ptr),y
+    sta music_bass
+    iny
+    lda (music_ptr),y
+    sta music_wait
+    iny
+    tya
+    clc
+    adc music_ptr
+    sta music_ptr
+    bcc music_pulse
+    inc music_ptr_hi
+music_pulse:
+    lda #$bf
+    sta pulse_envelope
+    lda period_lo,x
+    sta pulse_period
+    lda period_hi,x
+    sta pulse_length
+    ldx music_bass
+    cpx #$fe
+    beq music_done
+    lda #$ff
+    sta $4008
+    lda bass_lo,x
+    sta $400a
+    lda bass_hi,x
+    sta $400b
+music_done:
     rts
 
 begin_screen:
@@ -241,7 +352,7 @@ hide_oam:
     sta ppu_addr
     lda #0
     sta ppu_addr
-    ldy #4
+    ldy #8
 clear_nt_page:
     ldx #0
 clear_nt:
@@ -298,6 +409,9 @@ write_sp:
 
 draw_card:
     jsr begin_screen
+    lda #0
+    sta camera
+    sta camera_px
     ldx #0
     jsr palette
     lda #$20
@@ -352,10 +466,15 @@ text_loop:
 load_room:
     lda #1
     sta mode
+    lda #$ff
+    sta pending_col
     jsr begin_screen
     ldy room
     ldx room_theme,y
     jsr palette
+    lda #room_width
+    cmp #12
+    bne room_ready
     lda #$20
     ldx #$40
     jsr text_address
@@ -372,7 +491,7 @@ load_room:
     lda #<controls_line
     ldx #>controls_line
     jsr text_line
-
+room_ready:
     ldy room
     lda maps_lo,y
     sta pointer
@@ -380,66 +499,162 @@ load_room:
     sta pointer_hi
     lda room_spawn,y
     sta player
+    lda spawn_col,y
+    sta player_col
+    lda spawn_row,y
+    sta player_row
     lda room_cores,y
     sta cores
     lda #8
     sta cooldown
-    lda #0
-    sta row
-    tay
+    ldy #0
 copy_map:
     lda (pointer),y
     sta room_map,y
     iny
-    cpy #120
+    cpy #room_cells
     bne copy_map
-room_rows:
+
+    ldy room
+    lda spawn_col,y
+    sec
+    sbc #8
+    bcs camera_ready
     lda #0
-    sta part
-    jsr draw_map_row
-    lda #2
-    sta part
-    jsr draw_map_row
-    inc row
-    lda row
-    cmp #10
-    bne room_rows
+camera_ready:
+    cmp #camera_limit+1
+    bcc camera_set
+    lda #camera_limit
+camera_set:
+    sta camera
+    asl a
+    asl a
+    asl a
+    asl a
+    sta camera_px
+
+    ldx camera
+    lda #16
+    sta row
+window_loop:
+    cpx #room_width
+    bcs window_done
+    stx next_col
+    jsr draw_column
+    ldx next_col
+    inx
+    dec row
+    bne window_loop
+window_done:
     jsr draw_sprites
     jmp show_screen
 
-draw_map_row:
-    ldx row
-    lda row_ppu_hi,x
-    sta ppu_addr
-    lda part
-    beq first_half
-    lda row_ppu_lo,x
+; Draw one 16-pixel cell column of the playfield into the nametable window.
+; X is the room column. Columns left of the camera are never requested.
+draw_column:
+    stx draw_col
+    txa
+    sec
+    sbc camera
+    asl a
     clc
-    adc #32
-    jmp row_address
-first_half:
-    lda row_ppu_lo,x
-row_address:
+    adc #4
+    cmp #32
+    bcs column_nt2
+    clc
+    adc #128
+    ldx #$20
+    jmp column_base
+column_nt2:
+    sec
+    sbc #32
+    clc
+    adc #128
+    ldx #$24
+column_base:
+    sta draw_lo
+    stx draw_hi
+    ldy draw_col
+    ldx #0
+column_loop:
+    lda draw_hi
     sta ppu_addr
-    lda row_begin,x
-    tay
-    lda #12
-    sta column
-map_loop:
+    lda draw_lo
+    sta ppu_addr
     lda room_map,y
     cmp #21
-    bne map_background
+    bne column_tile
     lda #1
-map_background:
-    clc
-    adc part
+column_tile:
+    sta draw_tile
     sta ppu_data
     clc
     adc #1
     sta ppu_data
-    iny
-    dec column
-    bne map_loop
+    lda draw_hi
+    sta ppu_addr
+    lda draw_lo
+    clc
+    adc #32
+    sta ppu_addr
+    lda draw_tile
+    clc
+    adc #2
+    sta ppu_data
+    clc
+    adc #1
+    sta ppu_data
+    lda draw_lo
+    clc
+    adc #64
+    sta draw_lo
+    lda draw_hi
+    adc #0
+    sta draw_hi
+    tya
+    clc
+    adc #room_width
+    tay
+    inx
+    cpx #10
+    bne column_loop
+    rts
+
+; Keep the player inside a two-cell dead zone and queue one column redraw.
+follow_camera:
+    lda player_col
+    sec
+    sbc camera
+    bcc camera_left
+    cmp #9
+    bcs camera_right
+    cmp #7
+    bcc camera_left
+    rts
+camera_right:
+    lda camera
+    cmp #camera_limit
+    bcs camera_done
+    inc camera
+    lda camera
+    clc
+    adc #15
+    sta pending_col
+    jmp camera_shift
+camera_left:
+    lda camera
+    beq camera_done
+    dec camera
+    lda camera
+    sta pending_col
+camera_shift:
+    lda camera
+    asl a
+    asl a
+    asl a
+    asl a
+    sta camera_px
+camera_done:
     rts
 
 draw_sprites:
@@ -469,7 +684,7 @@ put_cores:
     jsr cell_sprite
 next_core:
     iny
-    cpy #120
+    cpy #room_cells
     bne put_cores
 
     lda #3
@@ -510,8 +725,16 @@ clear_sprites:
 cell_sprite:
     lda cell_y,y
     sta sprite_y
-    lda cell_x,y
+    lda cell_x_lo,y
+    sec
+    sbc camera_px
     sta sprite_x
+    lda cell_x_hi,y
+    sbc #0
+    beq cell_visible
+    lda #$f0
+    sta sprite_y
+cell_visible:
 emit_sprite:
     ldx sprite_index
     lda sprite_y
@@ -531,3 +754,34 @@ emit_sprite:
 
 sprite_palette:
     .byte $0f,$11,$2c,$30,$0f,$17,$28,$38,$0f,$05,$16,$36,$0f,$01,$10,$30
+
+; 36 notes from C3 to B5. Index 0 is C3.
+period_lo:
+    .byte $56,$26,$f9,$ce,$a6,$80,$5c,$3a,$1a,$fb,$df,$c4,$ab,$93,$7c,$67,$52,$3f
+    .byte $2d,$1c,$0c,$fd,$ef,$e1,$d5,$c9,$bd,$b3,$a9,$9f,$96,$8e,$86,$7e,$77,$70
+period_hi:
+    .byte $03,$03,$02,$02,$02,$02,$02,$02,$02,$01,$01,$01,$01,$01,$01,$01,$01,$01
+    .byte $01,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+bass_lo:
+    .byte $ab,$93,$7c,$67,$52,$3f,$2d,$1c,$0c,$fd,$ef,$e1,$d5,$c9,$bd,$b3,$a9,$9f
+    .byte $96,$8e,$86,$7e,$77,$70,$6a,$64,$5e,$59,$54,$4f,$4b,$46,$42,$3f,$3b,$38
+bass_hi:
+    .byte $01,$01,$01,$01,$01,$01,$01,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+
+song:
+    .byte 21,$09,12
+    .byte 24,$09,12
+    .byte 28,$09,12
+    .byte 33,$09,12
+    .byte 31,$04,12
+    .byte 28,$04,12
+    .byte 24,$05,12
+    .byte 28,$07,12
+    .byte 29,$05,12
+    .byte 28,$04,12
+    .byte 26,$02,12
+    .byte 24,$04,12
+    .byte 23,$07,18
+    .byte 21,$09,30
+    .byte $ff

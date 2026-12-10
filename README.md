@@ -16,14 +16,14 @@ On Windows, use `py -3` in place of `python3`. The studio opens at [127.0.0.1:87
 
 | Workflow | In the studio |
 | --- | --- |
-| Create an original game | Choose **New project**. Name it, paint a room, add rooms, then select **Build & play**. Export source JSON to keep the editable project. |
+| Create an original game | Choose **New project**. Name it, paint a room, add rooms, then select **Build & play**. Export source JSON to keep the editable project, or exchange maps with Tiled under **Map exchange**. |
 | Extend a streaksnes cartridge from binary | Open its `.nes` from **Open project or ROM**. streaksnes recovers the embedded editable project after a byte-for-byte rebuild check. Add or modify rooms, rebuild, and export a BPS patch against the imported ROM. |
 | Inspect or edit cartridge code | In **ROM Lab**, select **Program ROM**. Disassemble a PRG offset, jump to an interrupt vector, trace static NROM paths, or import a FCEUX CDL. Select an offset to stage a byte edit and play the result. |
 | Modify cartridge graphics | Select a CHR tile and paint its palette indices. Import or export raw `.chr` under **Raw CHR and RGB palette**. Load a 192-byte or 1,536-byte RGB `.pal` and choose four color indices for tile previews. |
 | Inspect or edit disk files | In **Disk Lab**, open a headered or headerless fwNES `.fds`. Browse each side, extract a file, or replace its payload with an equal-size file. Use **Open sample disk** to try the synthetic two-sided fixture. |
 | Apply or share a patch | ROM Lab and Disk Lab accept BPS and classic IPS. Use the matching base image for either format. BPS verifies source and target checksums. IPS stores offsets and replacement bytes without checksums. |
 
-Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Recover every relay core before entering the exit. Hazards restart the current room. The project is held in memory during the session. Export source JSON before leaving a draft.
+Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Recover every relay core before entering the exit. Hazards restart the current room. A two-channel soundtrack loops during play and short jingles mark cores, exits and damage. The project is held in memory during the session. Export source JSON before leaving a draft.
 
 ## Extract cartridge banks
 
@@ -147,11 +147,11 @@ Use `prove-interlude` for the independent story demo with A/B route choices, and
 
 ### Edit an existing build
 
-Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00CF` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
+Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00FA` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
 
 ```sh
 python3 -m forge build examples/signal-below.json signal.nes
-python3 -m forge disassemble signal.nes code.json --offset 0xCF
+python3 -m forge disassemble signal.nes code.json --offset 0xFA
 python3 -m forge trace signal.nes trace.json
 python3 -m forge edit-prg signal.nes examples/quick-step-prg.json quick.nes
 python3 -m forge make-patch signal.nes quick.nes quick.ips --format ips
@@ -187,7 +187,7 @@ A 192-byte or 1,536-byte RGB `.pal` file overrides the built-in NTSC colors. Sta
 
 ### Project format
 
-Each v1 project has `version`, `title`, and a `rooms` array. A room has `name`, `theme`, and `map`. Maps are 12 columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`.
+Each v1 project has `version`, `title`, and a `rooms` array, plus an optional `room_width`. A room has `name`, `theme`, and `map`. Maps are `room_width` columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. The width defaults to 12 and may be 12–24; wider rooms scroll horizontally during play. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`.
 
 | Character | Meaning |
 | --- | --- |
@@ -214,7 +214,7 @@ A binary tile edit plan has `source_sha256` from `inspect` and a `tiles` array o
 
 | Component | v0.5.1 scope |
 | --- | --- |
-| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
+| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, rooms 12–24 cells wide with horizontal scrolling, two-channel music, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
 | Existing ROM support | Header and bank inspection, PRG listing and fixed-size edits, CHR tile work, and BPS/IPS import/export. Semantic changes to existing levels and enemies remain game-specific. CHR-RAM games keep their tile patterns elsewhere. |
 | FDS | fwNES side and directory inspection, file extraction and equal-length payload replacement. QD, disk rebuilding, file resizing, and FDS emulation are future work. |
 | Emulator | Bundled JSNES for supported iNES mappers without trainers. The included tests cover the original NROM engine in emulation. Physical hardware remains untested. |

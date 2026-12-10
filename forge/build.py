@@ -9,7 +9,7 @@ from .graphics import FONT_INDEX, pattern_tiles
 from .project import CELLS, HEIGHT, THEMES, WIDTH, ForgeError, validate
 
 RUNTIME = Path(__file__).with_name('runtime.asm')
-HEADER = b'NES\x1a\x02\x01' + bytes(10)
+HEADER = b'NES\x1a\x02\x01\x01' + bytes(9)
 PRG_LENGTH = 32768
 SOURCE_OFFSET = 0x4000
 MAGIC = b'NESFORGE:1\0'
@@ -26,7 +26,10 @@ def byte_list(name, values):
 
 def make_data(project):
     rooms = project['rooms']
-    blocks = [f'room_count = {len(rooms)}', f'digit_zero = {FONT_INDEX["0"]}', f'digit_one = {FONT_INDEX["1"]}']
+    width = project.get('room_width', WIDTH)
+    blocks = [f'room_width = {width}', f'room_cells = {width * HEIGHT}',
+              f'camera_limit = {max(0, width - 16)}',
+              f'room_count = {len(rooms)}', f'digit_zero = {FONT_INDEX["0"]}', f'digit_one = {FONT_INDEX["1"]}']
     for name, text in {
         'title_line': project['title'], 'card_line': 'N E S   F O R G E',
         'mission_line': 'RECOVER THE RELAY CORES', 'cleared_line': 'ALL RELAYS RESTORED!',
@@ -40,17 +43,19 @@ def make_data(project):
         for suffix, operator in (('lo', '<'), ('hi', '>')):
             blocks.append(byte_list(f'{table}_{suffix}', (f'{operator}{label}_{i}' for i in range(len(rooms)))))
 
+    spawns = [''.join(room['map']).index('S') for room in rooms]
     blocks.extend([
-        byte_list('room_spawn', (''.join(r['map']).index('S') for r in rooms)),
+        byte_list('row_base', (y * width for y in range(HEIGHT))),
+        byte_list('room_spawn', spawns),
+        byte_list('spawn_col', (spawn % width for spawn in spawns)),
+        byte_list('spawn_row', (spawn // width for spawn in spawns)),
         byte_list('room_cores', (''.join(r['map']).count('*') for r in rooms)),
         byte_list('room_theme', (list(THEMES).index(r['theme']) for r in rooms)),
         *[byte_list(f'palette_{letter}', (scheme[i] for scheme in THEMES.values()))
           for i, letter in enumerate('abc')],
-        byte_list('cell_x', (36 + i % WIDTH * 16 for i in range(HEIGHT * WIDTH))),
-        byte_list('cell_y', (35 + i // WIDTH * 16 for i in range(HEIGHT * WIDTH))),
-        byte_list('row_begin', (y * WIDTH for y in range(HEIGHT))),
-        byte_list('row_ppu_lo', ((0x2084 + y * 64) & 255 for y in range(HEIGHT))),
-        byte_list('row_ppu_hi', ((0x2084 + y * 64) >> 8 for y in range(HEIGHT))),
+        byte_list('cell_x_lo', (36 + i % width * 16 & 255 for i in range(HEIGHT * width))),
+        byte_list('cell_x_hi', (36 + i % width * 16 >> 8 for i in range(HEIGHT * width))),
+        byte_list('cell_y', (35 + i // width * 16 for i in range(HEIGHT * width))),
     ])
     return '\n'.join(blocks)
 
