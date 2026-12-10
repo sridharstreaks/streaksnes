@@ -50,6 +50,8 @@ draw_col = $25
 enemy_count = $26
 t_col = $27
 attr_rows = $28
+music_start = $29
+music_start_hi = $2a
 enemy_pos = $0400
 enemy_dir = $0408
 room_map = $0300
@@ -341,10 +343,14 @@ init_music:
     sta $4001
     lda #$ff
     sta $4008
-    lda #<song
+    ldx #0
+start_music:
+    lda song_lo,x
     sta music_ptr
-    lda #>song
+    sta music_start
+    lda song_hi,x
     sta music_ptr_hi
+    sta music_start_hi
     lda #1
     sta music_wait
     rts
@@ -362,9 +368,9 @@ music_read:
     lda (music_ptr),y
     cmp #$ff
     bne music_entry
-    lda #<song
+    lda music_start
     sta music_ptr
-    lda #>song
+    lda music_start_hi
     sta music_ptr_hi
     jmp music_read
 music_entry:
@@ -544,6 +550,9 @@ load_room:
     ldy room
     ldx room_theme,y
     jsr palette
+    ldy room
+    ldx room_theme,y
+    jsr start_music
     lda #room_width
     cmp #12
     bne room_ready
@@ -840,6 +849,15 @@ draw_sprites:
     sta sprite_style
     lda #17
     sta sprite_type
+    lda pad
+    and #$0f
+    beq player_frame
+    lda anim
+    and #$08
+    beq player_frame
+    lda #18
+    sta sprite_type
+player_frame:
     ldy player
     jsr cell_sprite
 
@@ -974,19 +992,39 @@ bass_hi:
     .byte $01,$01,$01,$01,$01,$01,$01,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
 
-song:
-    .byte 21,$09,12
-    .byte 24,$09,12
-    .byte 28,$09,12
-    .byte 33,$09,12
-    .byte 31,$04,12
-    .byte 28,$04,12
+song_lo:
+    .byte <song_tidal, <song_foundry, <song_canopy, <song_lunar
+song_hi:
+    .byte >song_tidal, >song_foundry, >song_canopy, >song_lunar
+
+song_tidal:
+    .byte 21,$09,14
+    .byte 24,$09,14
+    .byte 28,$09,14
+    .byte 24,$09,14
+    .byte 26,$02,14
+    .byte 23,$07,14
+    .byte 21,$09,28
+    .byte $ff
+song_foundry:
+    .byte 16,$04,10
+    .byte 16,$04,10
+    .byte 19,$07,10
+    .byte 16,$04,10
+    .byte 14,$02,10
+    .byte 12,$04,10
+    .byte 14,$02,20
+    .byte $ff
+song_canopy:
     .byte 24,$05,12
-    .byte 28,$07,12
-    .byte 29,$05,12
-    .byte 28,$04,12
-    .byte 26,$02,12
-    .byte 24,$04,12
-    .byte 23,$07,18
-    .byte 21,$09,30
+    .byte 26,$07,12
+    .byte 28,$09,12
+    .byte 31,$07,12
+    .byte 29,$05,24
+    .byte $ff
+song_lunar:
+    .byte 13,$01,20
+    .byte 15,$03,20
+    .byte 18,$06,20
+    .byte 13,$01,30
     .byte $ff

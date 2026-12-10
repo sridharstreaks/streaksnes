@@ -21,6 +21,8 @@ FONT_INDEX[' '] = 0
 
 PLAYER = ('00333300', '03111330', '32222330', '33333330',
           '03033030', '03333300', '03330000', '03303300')
+PLAYER_B = ('00333300', '03111330', '32222330', '33333330',
+            '03033030', '03333300', '00333000', '03030300')
 CORE_A = ('00020000', '00232000', '02333200', '23313320',
           '02333200', '00232000', '00020000', '00000000')
 CORE_B = ('00010000', '00121000', '01232100', '12323210',
@@ -37,7 +39,7 @@ def tile(rows):
 
 
 def pattern_tiles():
-    tiles = {17: tile(PLAYER), 21: tile(CORE_A), 22: tile(CORE_B),
+    tiles = {17: tile(PLAYER), 18: tile(PLAYER_B), 21: tile(CORE_A), 22: tile(CORE_B),
              25: tile(ENEMY_A), 26: tile(ENEMY_B)}
     for base, pixel in ((1, floor), (5, wall), (9, exit_gate), (13, hazard)):
         for index in range(4):

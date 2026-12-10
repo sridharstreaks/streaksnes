@@ -133,6 +133,8 @@ def cli():
     options.choices['discover'].add_argument('--budget', type=int, default=discovery.DEFAULT_BUDGET)
     options.choices['discover'].add_argument('--depth', type=int, default=discovery.DEFAULT_DEPTH)
     options.choices['capture'].add_argument('--frame', type=int, required=True)
+    options.choices['map-plan'].add_argument('--offset', type=integer,
+                                             help='PRG offset of the captured nametable when it is not stored contiguously')
     options.choices['build-c'].add_argument('--cc65', type=Path, help='Path to cl65 when it is not on PATH')
     options.choices['build-c'].add_argument('--include', type=Path, action='append', default=[])
     options.choices['build-c'].add_argument('--config', type=Path)
@@ -339,7 +341,8 @@ def cli():
                            {**summary, 'nametable': result['nametable'], 'palette': result['palette']})
                 print(emit_json(summary), end='')
             case 'map-plan':
-                plan = mapback.plan(read_json(args.capture), read_json(args.map), read_binary(args.rom))
+                plan = mapback.plan(read_json(args.capture), read_json(args.map), read_binary(args.rom),
+                                    offset=args.offset)
                 write_json(args.output, plan)
                 print(emit_json({'edits': len(plan['edits']),
                                  'bytes': sum(len(edit['before']) // 2 for edit in plan['edits'])}), end='')

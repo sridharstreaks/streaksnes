@@ -22,7 +22,7 @@ def layer_data(tiled):
     return [value - 1 for value in data]
 
 
-def plan(capture_doc, edited, binary):
+def plan(capture_doc, edited, binary, *, offset=None):
     cart = rom.inspect(binary)
     if not isinstance(capture_doc, dict) or capture_doc.get('rom_sha256') != cart.sha256:
         raise ForgeError('The capture was made from a different ROM revision.')
@@ -33,10 +33,17 @@ def plan(capture_doc, edited, binary):
     nametable = nametable[:960]
     edited_tiles = layer_data(edited)
     payload = prg.prg_bytes(binary, cart)
-    at = payload.find(bytes(nametable))
-    if at < 0:
-        raise ForgeError('The captured nametable is not stored contiguously in this cartridge. '
-                         'Map the edit manually with ROM Lab and the Mesen tools.')
+    if offset is not None:
+        if type(offset) is not int or not 0 <= offset <= cart.prg_bytes - 960:
+            raise ForgeError('The PRG offset must leave room for the 960-byte nametable.')
+        if payload[offset:offset + 960] != bytes(nametable):
+            raise ForgeError('The captured nametable does not match at that PRG offset.')
+        at = offset
+    else:
+        at = payload.find(bytes(nametable))
+        if at < 0:
+            raise ForgeError('The captured nametable is not stored contiguously in this cartridge. '
+                             'Locate it with Mesen evidence and pass --offset, or map the edit manually.')
     changes = [(index, nametable[index], edited_tiles[index])
                for index in range(960) if edited_tiles[index] != nametable[index]]
     if not changes:

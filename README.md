@@ -23,7 +23,7 @@ On Windows, use `py -3` in place of `python3`. The studio opens at [127.0.0.1:87
 | Inspect or edit disk files | In **Disk Lab**, open a headered or headerless fwNES `.fds`. Browse each side, extract a file, or replace its payload with an equal-size file. Use **Open sample disk** to try the synthetic two-sided fixture. |
 | Apply or share a patch | ROM Lab and Disk Lab accept BPS and classic IPS. Use the matching base image for either format. BPS verifies source and target checksums. IPS stores offsets and replacement bytes without checksums. |
 
-Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Recover every relay core before entering the exit. Hazards restart the current room. A two-channel soundtrack loops during play and short jingles mark cores, exits and damage. The project is held in memory during the session. Export source JSON before leaving a draft.
+Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Recover every relay core before entering the exit. Hazards restart the current room. Each theme has its own two-channel soundtrack, and short jingles mark cores, exits and damage. The project is held in memory during the session. Export source JSON before leaving a draft.
 
 ## Extract cartridge banks
 
@@ -151,7 +151,7 @@ Use `capture` to look at any cartridge visually. It runs a replay to a chosen fr
 python3 -m forge capture game.nes replay.json captured --frame 1200
 ```
 
-`map-plan` compares an edited Tiled map with that capture. When the original nametable is stored contiguously in the cartridge, it writes a reviewed PRG edit plan for `edit-prg`.
+`map-plan` compares an edited Tiled map with that capture. When the original nametable is stored contiguously in the cartridge, it writes a reviewed PRG edit plan for `edit-prg`. Pass `--offset` with a PRG offset you located through Mesen evidence when the nametable is not stored contiguously.
 
 ```sh
 python3 -m forge map-plan captured/capture.json edited.tmj game.nes plan.json

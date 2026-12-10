@@ -62,6 +62,12 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(plan['edits'][0]['offset'], at + 100)
         self.assertEqual(plan['edits'][0]['before'], f'{result["nametable"][100]:02x}')
         self.assertEqual(plan['edits'][0]['after'], f'{changed:02x}')
+        capture_doc = {'rom_sha256': result['rom_sha256'], 'nametable': result['nametable']}
+        self.assertEqual(mapback.plan(capture_doc, edited, binary, offset=at), plan)
+        with self.assertRaisesRegex(ForgeError, 'does not match at that PRG offset'):
+            mapback.plan(capture_doc, edited, binary, offset=at + 1)
+        with self.assertRaisesRegex(ForgeError, 'leave room'):
+            mapback.plan(capture_doc, edited, binary, offset=cart.prg_bytes)
 
     def test_map_plan_explains_non_contiguous_levels(self):
         result = capture.run(BASE, TRACE, 120)
