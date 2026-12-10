@@ -88,3 +88,15 @@ class TiledTest(unittest.TestCase):
         exported = tiled.export_map(wide)
         self.assertEqual(exported['width'], width)
         self.assertEqual(tiled.import_map(exported), wide)
+
+    def test_tall_project_round_trips(self):
+        height = 20
+        rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * (height - 2) + ['#' * 12]
+        rows[1] = '#S' + '.' * 9 + '#'
+        rows[height // 2] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
+        rows[height - 2] = '#' + '.' * 9 + 'D#'
+        tall = {'version': 1, 'room_height': height, 'title': 'TALL RELAY',
+                'rooms': [{'name': 'TALL HALL', 'theme': 'lunar', 'map': rows}]}
+        exported = tiled.export_map(tall)
+        self.assertEqual(exported['height'], height)
+        self.assertEqual(tiled.import_map(exported), tall)

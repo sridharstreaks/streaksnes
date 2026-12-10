@@ -22,6 +22,21 @@ def layer_data(tiled):
     return [value - 1 for value in data]
 
 
+def locate(payload, nametable):
+    """Find PRG offsets for each nametable tile, whole-screen first, then rows."""
+    whole = payload.find(bytes(nametable))
+    if whole >= 0:
+        return list(range(whole, whole + 960))
+    mapping = [None] * 960
+    for row in range(30):
+        pattern = bytes(nametable[row * 32:(row + 1) * 32])
+        first = payload.find(pattern)
+        if first < 0 or payload.find(pattern, first + 1) >= 0:
+            continue  # Missing or ambiguous rows are left unmapped.
+        mapping[row * 32:(row + 1) * 32] = range(first, first + 32)
+    return mapping
+
+
 def plan(capture_doc, edited, binary, *, offset=None):
     cart = rom.inspect(binary)
     if not isinstance(capture_doc, dict) or capture_doc.get('rom_sha256') != cart.sha256:
@@ -38,20 +53,26 @@ def plan(capture_doc, edited, binary, *, offset=None):
             raise ForgeError('The PRG offset must leave room for the 960-byte nametable.')
         if payload[offset:offset + 960] != bytes(nametable):
             raise ForgeError('The captured nametable does not match at that PRG offset.')
-        at = offset
+        mapping = list(range(offset, offset + 960))
     else:
-        at = payload.find(bytes(nametable))
-        if at < 0:
-            raise ForgeError('The captured nametable is not stored contiguously in this cartridge. '
+        mapping = locate(payload, nametable)
+        if all(value is None for value in mapping):
+            raise ForgeError('The captured nametable was not found in this cartridge. '
                              'Locate it with Mesen evidence and pass --offset, or map the edit manually.')
     changes = [(index, nametable[index], edited_tiles[index])
-               for index in range(960) if edited_tiles[index] != nametable[index]]
+               for index in range(960)
+               if edited_tiles[index] != nametable[index] and mapping[index] is not None]
+    unmapped = sum(1 for index in range(960)
+                   if edited_tiles[index] != nametable[index] and mapping[index] is None)
     if not changes:
-        raise ForgeError('The edited map does not differ from the capture.')
+        raise ForgeError('No changed tile could be mapped to the cartridge.' if unmapped
+                         else 'The edited map does not differ from the capture.')
     edits = []
     run_start = run_end = changes[0][0]
     for index, _, _ in changes[1:]:
-        if index == run_end + 1 and index - run_start < CHUNK:
+        contiguous = (index == run_end + 1 and mapping[index] == mapping[run_end] + 1
+                      and index - run_start < CHUNK)
+        if contiguous:
             run_end = index
             continue
         edits.append((run_start, run_end))
@@ -59,9 +80,10 @@ def plan(capture_doc, edited, binary, *, offset=None):
     edits.append((run_start, run_end))
     result = []
     for start, end in edits:
-        result.append({'offset': at + start,
+        at = mapping[start]
+        result.append({'offset': at,
                        'before': bytes(nametable[start:end + 1]).hex(),
                        'after': bytes(edited_tiles[start:end + 1]).hex()})
     plan = {'source_sha256': cart.sha256, 'edits': result}
     prg.edit(binary, plan)
-    return plan
+    return plan, unmapped

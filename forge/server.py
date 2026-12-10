@@ -118,7 +118,7 @@ def handle(path, data):
     if path == '/api/import-tiled':
         return {'project': tiled.import_map(data['map'], data.get('legend'), layer=data.get('layer'),
                                             title=data.get('title'), theme=data.get('theme'),
-                                            room_width=data.get('room_width'))}
+                                            room_width=data.get('room_width'), room_height=data.get('room_height'))}
     if path == '/api/export-tiled':
         return {'map': tiled.export_map(data['project'], data.get('legend'))}
     if path == '/api/project-chr':

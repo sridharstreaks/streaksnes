@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import ai, analysis_ai, art, asm, bps, build, capture, cc65, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mapback, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
+from . import ai, analysis_ai, art, asm, bps, build, capture, cc65, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mapback, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, session, terrain, tiled, uxrom
 from .project import ForgeError, THEMES, apply_plan
 
 
@@ -82,6 +82,7 @@ def cli():
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
         'capture': ('Render a replay frame and export its editable level map', ('rom', 'trace', 'output')),
         'map-plan': ('Convert an edited captured map into a PRG edit plan', ('capture', 'map', 'rom', 'output')),
+        'level-session': ('Capture a frame and gather level-edit evidence in one step', ('rom', 'trace', 'output')),
         'test-game': ('Run scripted controller, RAM and frame assertions', ('rom', 'script')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
@@ -106,6 +107,7 @@ def cli():
     options.choices['import-tiled'].add_argument('--title')
     options.choices['import-tiled'].add_argument('--theme', choices=list(THEMES))
     options.choices['import-tiled'].add_argument('--room-width', type=int)
+    options.choices['import-tiled'].add_argument('--room-height', type=int)
     options.choices['export-tiled'].add_argument('--legend', type=Path)
     for action in ('disassemble', 'explain-prg'):
         options.choices[action].add_argument('--offset', type=integer, default=0)
@@ -133,6 +135,8 @@ def cli():
     options.choices['discover'].add_argument('--budget', type=int, default=discovery.DEFAULT_BUDGET)
     options.choices['discover'].add_argument('--depth', type=int, default=discovery.DEFAULT_DEPTH)
     options.choices['capture'].add_argument('--frame', type=int, required=True)
+    options.choices['level-session'].add_argument('--frame', type=int, required=True)
+    options.choices['level-session'].add_argument('--mesen', type=Path)
     options.choices['map-plan'].add_argument('--offset', type=integer,
                                              help='PRG offset of the captured nametable when it is not stored contiguously')
     options.choices['build-c'].add_argument('--cc65', type=Path, help='Path to cl65 when it is not on PATH')
@@ -197,7 +201,8 @@ def cli():
                 legend = read_json(args.legend) if args.legend else None
                 write_json(args.output, tiled.import_map(read_json(args.map), legend, layer=args.layer,
                                                          title=args.title, theme=args.theme,
-                                                         room_width=args.room_width))
+                                                         room_width=args.room_width,
+                                                         room_height=args.room_height))
             case 'export-tiled':
                 legend = read_json(args.legend) if args.legend else None
                 write_json(args.output, tiled.export_map(read_json(args.project), legend))
@@ -341,11 +346,16 @@ def cli():
                            {**summary, 'nametable': result['nametable'], 'palette': result['palette']})
                 print(emit_json(summary), end='')
             case 'map-plan':
-                plan = mapback.plan(read_json(args.capture), read_json(args.map), read_binary(args.rom),
-                                    offset=args.offset)
+                plan, unmapped = mapback.plan(read_json(args.capture), read_json(args.map), read_binary(args.rom),
+                                              offset=args.offset)
                 write_json(args.output, plan)
                 print(emit_json({'edits': len(plan['edits']),
-                                 'bytes': sum(len(edit['before']) // 2 for edit in plan['edits'])}), end='')
+                                 'bytes': sum(len(edit['before']) // 2 for edit in plan['edits']),
+                                 'unmapped': unmapped}), end='')
+            case 'level-session':
+                trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
+                report = session.run(read_binary(args.rom), trace, args.frame, args.output, mesen=args.mesen)
+                print(emit_json(report), end='')
             case 'test-game':
                 report = gametest.run(read_binary(args.rom), read_json(args.script))
                 print(emit_json(report), end='')

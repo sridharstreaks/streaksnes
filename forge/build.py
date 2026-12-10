@@ -9,11 +9,16 @@ from .graphics import FONT_INDEX, pattern_tiles
 from .project import CELLS, HEIGHT, THEMES, WIDTH, ForgeError, validate
 
 RUNTIME = Path(__file__).with_name('runtime.asm')
-HEADER = b'NES\x1a\x02\x01\x01' + bytes(9)
+HEAD_PREFIX = b'NES\x1a\x02\x01'
 PRG_LENGTH = 32768
 SOURCE_OFFSET = 0x4000
 MAGIC = b'NESFORGE:1\0'
 GAME_TILE = dict(zip(CELLS, (1, 5, 1, 21, 9, 13, 25)))
+
+
+def header(project):
+    tall = project.get('room_height', HEIGHT) > HEIGHT
+    return HEAD_PREFIX + bytes([0 if tall else 1]) + bytes(9)
 
 
 def line(name, content):
@@ -27,8 +32,9 @@ def byte_list(name, values):
 def make_data(project):
     rooms = project['rooms']
     width = project.get('room_width', WIDTH)
-    blocks = [f'room_width = {width}', f'room_cells = {width * HEIGHT}',
-              f'camera_limit = {max(0, width - 16)}',
+    height = project.get('room_height', HEIGHT)
+    blocks = [f'room_width = {width}', f'room_height = {height}', f'room_cells = {width * height}',
+              f'camera_limit = {max(0, width - 15)}', f'camera_limit_y = {max(0, height - 15)}',
               f'room_count = {len(rooms)}', f'digit_zero = {FONT_INDEX["0"]}', f'digit_one = {FONT_INDEX["1"]}']
     for name, text in {
         'title_line': project['title'], 'card_line': 'N E S   F O R G E',
@@ -45,7 +51,7 @@ def make_data(project):
 
     spawns = [''.join(room['map']).index('S') for room in rooms]
     blocks.extend([
-        byte_list('row_base', (y * width for y in range(HEIGHT))),
+        byte_list('row_base', (y * width for y in range(height))),
         byte_list('room_spawn', spawns),
         byte_list('spawn_col', (spawn % width for spawn in spawns)),
         byte_list('spawn_row', (spawn // width for spawn in spawns)),
@@ -53,9 +59,10 @@ def make_data(project):
         byte_list('room_theme', (list(THEMES).index(r['theme']) for r in rooms)),
         *[byte_list(f'palette_{letter}', (subpalette[i] for theme in THEMES.values() for subpalette in theme))
           for i, letter in enumerate('abc')],
-        byte_list('cell_x_lo', (36 + i % width * 16 & 255 for i in range(HEIGHT * width))),
-        byte_list('cell_x_hi', (36 + i % width * 16 >> 8 for i in range(HEIGHT * width))),
-        byte_list('cell_y', (35 + i // width * 16 for i in range(HEIGHT * width))),
+        byte_list('cell_x_lo', (36 + i % width * 16 & 255 for i in range(height * width))),
+        byte_list('cell_x_hi', (36 + i % width * 16 >> 8 for i in range(height * width))),
+        byte_list('cell_y_lo', (35 + i // width * 16 & 255 for i in range(height * width))),
+        byte_list('cell_y_hi', (35 + i // width * 16 >> 8 for i in range(height * width))),
     ])
     return '\n'.join(blocks)
 
@@ -81,19 +88,21 @@ def compile_project(project):
     prg[:len(assembly.code)] = assembly.code
     prg[SOURCE_OFFSET:SOURCE_OFFSET + len(data)] = data
     struct.pack_into('<HHH', prg, PRG_LENGTH - 6, *(assembly.symbols[n] for n in ('nmi', 'reset', 'irq')))
-    return HEADER + prg + compile_chr(project)
+    return header(project) + prg + compile_chr(project)
 
 
-def reopen(rom):
-    offset = len(HEADER) + SOURCE_OFFSET
-    if not rom.startswith(HEADER) or rom[offset:offset + len(MAGIC)] != MAGIC:
+def reopen(rom_bytes):
+    offset = 16 + SOURCE_OFFSET
+    if (not rom_bytes.startswith(HEAD_PREFIX) or len(rom_bytes) < offset + len(MAGIC)
+            or rom_bytes[6] not in (0, 1) or rom_bytes[7:16] != bytes(9)
+            or rom_bytes[offset:offset + len(MAGIC)] != MAGIC):
         raise ForgeError('This ROM has no Forge v1 project data. Use the ROM Lab to inspect its cartridge and tiles.')
     offset += len(MAGIC)
-    length = int.from_bytes(rom[offset:offset + 2], 'little')
+    length = int.from_bytes(rom_bytes[offset:offset + 2], 'little')
     try:
-        project = json.loads(rom[offset + 2:offset + 2 + length])
+        project = json.loads(rom_bytes[offset + 2:offset + 2 + length])
     except (ValueError, UnicodeError, RecursionError) as error:
         raise ForgeError('The embedded project data is damaged.') from error
-    if compile_project(project) != rom:
+    if compile_project(project) != rom_bytes:
         raise ForgeError('This ROM differs from its embedded project. Reopening would discard its binary edits.')
     return project

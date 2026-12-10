@@ -6,6 +6,7 @@ import re
 
 WIDTH, HEIGHT = 12, 10
 MIN_WIDTH, MAX_WIDTH = 12, 24
+MIN_HEIGHT, MAX_HEIGHT = 10, 20
 MAX_ROOMS = 64
 # Each theme supplies four background subpalettes (a, b, c per entry):
 # floor, wall, exit and hazard.
@@ -53,11 +54,19 @@ def label(text, context, limit):
 
 
 def validate(project, *, room_widths=None):
-    if (not isinstance(project, dict) or set(project) - {'room_width', 'tiles'} != {'version', 'title', 'rooms'}):
+    if (not isinstance(project, dict) or set(project) - {'room_width', 'room_height', 'tiles'}
+            != {'version', 'title', 'rooms'}):
         raise ForgeError('Project requires these fields: version title rooms')
     width = project.get('room_width', WIDTH)
+    height = project.get('room_height', HEIGHT)
     if type(width) is not int or not MIN_WIDTH <= width <= MAX_WIDTH:
         raise ForgeError(f'Room width must be {MIN_WIDTH}-{MAX_WIDTH}.')
+    if type(height) is not int or not MIN_HEIGHT <= height <= MAX_HEIGHT:
+        raise ForgeError(f'Room height must be {MIN_HEIGHT}-{MAX_HEIGHT}.')
+    if width * height > 255:
+        raise ForgeError('Room width times height must stay within 255 cells.')
+    if width > WIDTH and height > HEIGHT:
+        raise ForgeError('Rooms scroll on one axis: use a wider room or a taller room, not both.')
     if 'tiles' in project:
         validate_tiles(project['tiles'])
     if type(project['version']) is not int or project['version'] != 1:
@@ -67,11 +76,11 @@ def validate(project, *, room_widths=None):
     if not isinstance(rooms, list) or not 1 <= len(rooms) <= MAX_ROOMS:
         raise ForgeError(f'A project needs 1–{MAX_ROOMS} rooms.')
     for index, room in enumerate(rooms, 1):
-        validate_room(room, index, widths=room_widths or (width,))
+        validate_room(room, index, widths=room_widths or (width,), height=height)
     return project
 
 
-def validate_room(room, index, *, widths=(WIDTH,)):
+def validate_room(room, index, *, widths=(WIDTH,), height=HEIGHT):
     context = f'Room {index}'
     fields(room, 'name theme map', context)
     label(room['name'], f'{context} name', 20)
@@ -79,9 +88,9 @@ def validate_room(room, index, *, widths=(WIDTH,)):
         raise ForgeError(f'{context} theme must be one of {", ".join(THEMES)}.')
     rows = room['map']
     width = len(rows[0]) if isinstance(rows, list) and rows and isinstance(rows[0], str) else 0
-    if (width not in widths or not isinstance(rows, list) or len(rows) != HEIGHT
+    if (width not in widths or not isinstance(rows, list) or len(rows) != height
             or any(not isinstance(row, str) or len(row) != width or set(row) - set(CELLS) for row in rows)):
-        raise ForgeError(f'{context} needs {HEIGHT} rows of {" or ".join(map(str, widths))} cells using {CELLS}.')
+        raise ForgeError(f'{context} needs {height} rows of {" or ".join(map(str, widths))} cells using {CELLS}.')
     flat = ''.join(rows)
     if flat.count('S') != 1 or flat.count('D') != 1 or not 1 <= flat.count('*') <= 12:
         raise ForgeError(f'{context} needs exactly one spawn, one exit and 1–12 cores.')
@@ -111,6 +120,7 @@ def validate_room(room, index, *, widths=(WIDTH,)):
 def apply_plan(project, plan):
     validate(project)
     width = project.get('room_width', WIDTH)
+    height = project.get('room_height', HEIGHT)
     fields(plan, 'summary operations', 'Plan')
     if not isinstance(plan['summary'], str) or not 1 <= len(plan['summary'].strip()) <= 400:
         raise ForgeError('Plan summary needs 1–400 characters.')
@@ -147,11 +157,11 @@ def apply_plan(project, plan):
             fields(room, 'name theme map', f'Room {index + 1}')
             rows = room['map']
             x, y, tile = (operation[key] for key in ('x', 'y', 'tile'))
-            if (type(x) is not int or not 0 <= x < width or type(y) is not int or not 0 <= y < HEIGHT
+            if (type(x) is not int or not 0 <= x < width or type(y) is not int or not 0 <= y < height
                     or not isinstance(tile, str) or len(tile) != 1 or tile not in CELLS):
                 raise ForgeError('set_cell requires a zero-based coordinate and one valid tile.')
-            if (not isinstance(rows, list) or len(rows) != HEIGHT
+            if (not isinstance(rows, list) or len(rows) != height
                     or any(not isinstance(row, str) or len(row) != width for row in rows)):
-                raise ForgeError(f'set_cell requires a {width} × {HEIGHT} room map.')
+                raise ForgeError(f'set_cell requires a {width} × {height} room map.')
             rows[y] = rows[y][:x] + tile + rows[y][x + 1:]
     return validate(updated)

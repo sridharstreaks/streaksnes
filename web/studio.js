@@ -403,10 +403,12 @@ function setProject(project, base = null) {
 
 function newRoom(name = 'RELAY ENTRY') {
   const width = state.project?.room_width || 12;
-  const rows = ['#'.repeat(width), ...Array(8).fill('#' + '.'.repeat(width - 2) + '#'), '#'.repeat(width)];
+  const height = state.project?.room_height || 10;
+  const rows = ['#'.repeat(width), ...Array(height - 2).fill('#' + '.'.repeat(width - 2) + '#'), '#'.repeat(width)];
   rows[1] = '#S' + '.'.repeat(width - 3) + '#';
-  rows[8] = '#' + '.'.repeat(width - 3) + 'D#';
-  rows[4] = '#' + '.'.repeat(4) + '*' + '.'.repeat(width - 6) + '#';
+  rows[height - 2] = '#' + '.'.repeat(width - 3) + 'D#';
+  const middle = Math.floor(height / 2);
+  rows[middle] = '#' + '.'.repeat(Math.floor(width / 2)) + '*' + '.'.repeat(width - Math.floor(width / 2) - 2) + '#';
   return {name, theme: 'tidal', map: rows};
 }
 

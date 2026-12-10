@@ -52,6 +52,10 @@ t_col = $27
 attr_rows = $28
 music_start = $29
 music_start_hi = $2a
+camera_y = $2b
+camera_px_y = $2c
+pending_row = $2d
+attr_left = $2e
 enemy_pos = $0400
 enemy_dir = $0408
 room_map = $0300
@@ -130,15 +134,23 @@ nmi:
     sta oam_dma
     lda pending_col
     cmp #$ff
-    beq nmi_scroll
+    beq nmi_row
     ldx pending_col
     jsr draw_column
     lda #$ff
     sta pending_col
+nmi_row:
+    lda pending_row
+    cmp #$ff
+    beq nmi_scroll
+    ldx pending_row
+    jsr draw_row
+    lda #$ff
+    sta pending_row
 nmi_scroll:
     lda camera_px
     sta ppu_scroll
-    lda #0
+    lda camera_px_y
     sta ppu_scroll
     lda #1
     sta frame
@@ -546,6 +558,7 @@ load_room:
     sta mode
     lda #$ff
     sta pending_col
+    sta pending_row
     jsr begin_screen
     ldy room
     ldx room_theme,y
@@ -555,6 +568,9 @@ load_room:
     jsr start_music
     lda #room_width
     cmp #12
+    bne room_ready
+    lda #room_height
+    cmp #10
     bne room_ready
     lda #$20
     ldx #$40
@@ -633,6 +649,28 @@ camera_set:
     asl a
     sta camera_px
 
+    ldy room
+    lda spawn_row,y
+    sec
+    sbc #8
+    bcs camera_y_ready
+    lda #0
+camera_y_ready:
+    cmp #camera_limit_y+1
+    bcc camera_y_set
+    lda #camera_limit_y
+camera_y_set:
+    sta camera_y
+    asl a
+    asl a
+    asl a
+    asl a
+    sta camera_px_y
+
+    lda #room_height
+    cmp #10
+    bne window_rows
+window_columns:
     ldx camera
     lda #16
     sta row
@@ -645,6 +683,20 @@ window_loop:
     inx
     dec row
     bne window_loop
+    jmp window_done
+window_rows:
+    ldx camera_y
+    lda #15
+    sta row
+window_row_loop:
+    cpx #room_height
+    bcs window_done
+    stx next_row
+    jsr draw_row
+    ldx next_row
+    inx
+    dec row
+    bne window_row_loop
 window_done:
     jsr draw_sprites
     jmp show_screen
@@ -806,7 +858,210 @@ attribute_loop:
     bne attribute_loop
     rts
 
-; Keep the player inside a two-cell dead zone and queue one column redraw.
+; Draw one 16-pixel cell row of the playfield. X is the room row.
+draw_row:
+    stx draw_col
+    txa
+    sec
+    sbc camera_y
+    asl a
+    clc
+    adc #4
+    sta t_col
+    cmp #30
+    bcs row_second
+    lda #$20
+    sta attr_rows
+    lda t_col
+    jmp row_shift
+row_second:
+    lda #$28
+    sta attr_rows
+    lda t_col
+    sec
+    sbc #30
+row_shift:
+    sta draw_lo
+    lda #0
+    sta draw_hi
+    asl draw_lo
+    rol draw_hi
+    asl draw_lo
+    rol draw_hi
+    asl draw_lo
+    rol draw_hi
+    asl draw_lo
+    rol draw_hi
+    asl draw_lo
+    rol draw_hi
+    lda draw_lo
+    clc
+    adc #4
+    sta draw_lo
+    lda draw_hi
+    adc #0
+    clc
+    adc attr_rows
+    sta draw_hi
+    ldy draw_col
+    lda row_base,y
+    tay
+    ldx #0
+row_cells:
+    lda draw_hi
+    sta ppu_addr
+    lda draw_lo
+    sta ppu_addr
+    lda room_map,y
+    cmp #21
+    bne row_tile
+    lda #1
+row_tile:
+    sta draw_tile
+    sta ppu_data
+    clc
+    adc #1
+    sta ppu_data
+    lda draw_hi
+    sta ppu_addr
+    lda draw_lo
+    clc
+    adc #32
+    sta ppu_addr
+    lda draw_tile
+    clc
+    adc #2
+    sta ppu_data
+    clc
+    adc #1
+    sta ppu_data
+    lda draw_lo
+    clc
+    adc #2
+    sta draw_lo
+    iny
+    inx
+    cpx #room_width
+    bne row_cells
+    jmp draw_row_attribute
+
+; Write the attribute bytes for this row's cell pair, from both cell rows.
+draw_row_attribute:
+    lda draw_col
+    and #$fe
+    sec
+    sbc camera_y
+    asl a
+    clc
+    adc #4
+    sta attr_rows
+    cmp #30
+    bcs row_attr_nt2
+    lda #$23
+    jmp row_attr_hi
+row_attr_nt2:
+    lda attr_rows
+    sec
+    sbc #30
+    sta attr_rows
+    lda #$2b
+row_attr_hi:
+    sta draw_hi
+    lda attr_rows
+    lsr a
+    lsr a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #$c0
+    sta draw_lo
+    lda draw_col
+    and #$fe
+    tay
+    lda row_base,y
+    tay
+    jsr row_attr_fill
+    lda attr_rows
+    cmp #28
+    bne row_attr_done
+    lda draw_hi
+    cmp #$23
+    bne row_attr_first
+    lda #$2b
+    sta draw_hi
+    lda #$c0
+    sta draw_lo
+    jmp row_attr_again
+row_attr_first:
+    lda #$23
+    sta draw_hi
+    lda #$f8
+    sta draw_lo
+row_attr_again:
+    lda draw_col
+    and #$fe
+    tay
+    lda row_base,y
+    tay
+    jsr row_attr_fill
+row_attr_done:
+    rts
+
+row_attr_fill:
+    lda #6
+    sta attr_left
+row_attr_loop:
+    lda room_map,y
+    tax
+    lda cell_color,x
+    sta draw_tile
+    iny
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    tya
+    clc
+    adc #room_width-1
+    tay
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    iny
+    lda room_map,y
+    tax
+    lda cell_color,x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    ora draw_tile
+    sta draw_tile
+    lda draw_hi
+    sta ppu_addr
+    lda draw_lo
+    sta ppu_addr
+    lda draw_tile
+    sta ppu_data
+    inc draw_lo
+    iny
+    dec attr_left
+    bne row_attr_loop
+    rts
+
+; Keep the player inside a two-cell dead zone and queue one line redraw.
 follow_camera:
     lda player_col
     sec
@@ -816,11 +1071,11 @@ follow_camera:
     bcs camera_right
     cmp #7
     bcc camera_left
-    rts
+    jmp follow_rows
 camera_right:
     lda camera
     cmp #camera_limit
-    bcs camera_done
+    bcs follow_rows
     inc camera
     lda camera
     clc
@@ -829,7 +1084,7 @@ camera_right:
     jmp camera_shift
 camera_left:
     lda camera
-    beq camera_done
+    beq follow_rows
     dec camera
     lda camera
     sta pending_col
@@ -840,7 +1095,40 @@ camera_shift:
     asl a
     asl a
     sta camera_px
-camera_done:
+follow_rows:
+    lda player_row
+    sec
+    sbc camera_y
+    bcc row_up
+    cmp #9
+    bcs row_down
+    cmp #7
+    bcc row_up
+    rts
+row_down:
+    lda camera_y
+    cmp #camera_limit_y
+    bcs follow_done
+    inc camera_y
+    lda camera_y
+    clc
+    adc #14
+    sta pending_row
+    jmp row_camera_shift
+row_up:
+    lda camera_y
+    beq follow_done
+    dec camera_y
+    lda camera_y
+    sta pending_row
+row_camera_shift:
+    lda camera_y
+    asl a
+    asl a
+    asl a
+    asl a
+    sta camera_px_y
+follow_done:
     rts
 
 draw_sprites:
@@ -941,18 +1229,23 @@ clear_sprites:
     rts
 
 cell_sprite:
-    lda cell_y,y
+    lda cell_y_lo,y
+    sec
+    sbc camera_px_y
     sta sprite_y
+    lda cell_y_hi,y
+    sbc #0
+    bne cell_hide
     lda cell_x_lo,y
     sec
     sbc camera_px
     sta sprite_x
     lda cell_x_hi,y
     sbc #0
-    beq cell_visible
+    beq emit_sprite
+cell_hide:
     lda #$f0
     sta sprite_y
-cell_visible:
 emit_sprite:
     ldx sprite_index
     lda sprite_y

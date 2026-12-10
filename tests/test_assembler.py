@@ -77,6 +77,22 @@ class AssemblerTest(unittest.TestCase):
         with self.assertRaisesRegex(ForgeError, 'at most 8 enemies'):
             validate({**project, 'rooms': [room]})
 
+    def test_tall_project_builds_and_reopens(self):
+        height = 20
+        rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * (height - 2) + ['#' * 12]
+        rows[1] = '#S' + '.' * 9 + '#'
+        rows[height // 2] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
+        rows[height - 2] = '#' + '.' * 9 + 'D#'
+        project = {'version': 1, 'room_height': height, 'title': 'TALL',
+                   'rooms': [{'name': 'TALL HALL', 'theme': 'lunar', 'map': rows}]}
+        self.assertEqual(build.reopen(build.compile_project(project)), project)
+        with self.assertRaisesRegex(ForgeError, 'one axis'):
+            validate({**project, 'room_width': 20, 'room_height': 12})
+        with self.assertRaisesRegex(ForgeError, '255 cells'):
+            validate({**project, 'room_width': 24, 'room_height': 11})
+        with self.assertRaisesRegex(ForgeError, 'Room height'):
+            validate({**project, 'room_height': 9})
+
     def test_project_tile_overrides_change_chr(self):
         project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
         pixels = [[(x + y) % 4 for x in range(8)] for y in range(8)]

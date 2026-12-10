@@ -172,11 +172,11 @@ Use `prove-interlude` for the independent story demo with A/B route choices, and
 
 ### Edit an existing build
 
-Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00FD` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
+Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `0110` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
 
 ```sh
 python3 -m forge build examples/signal-below.json signal.nes
-python3 -m forge disassemble signal.nes code.json --offset 0xFD
+python3 -m forge disassemble signal.nes code.json --offset 0x110
 python3 -m forge trace signal.nes trace.json
 python3 -m forge edit-prg signal.nes examples/quick-step-prg.json quick.nes
 python3 -m forge make-patch signal.nes quick.nes quick.ips --format ips
@@ -212,7 +212,7 @@ A 192-byte or 1,536-byte RGB `.pal` file overrides the built-in NTSC colors. Sta
 
 ### Project format
 
-Each v1 project has `version`, `title`, and a `rooms` array, plus an optional `room_width`. A project may also carry `tiles`, a list of `{index, pixels}` CHR overrides whose pixels are 8 × 8 rows of values 0–3. A room has `name`, `theme`, and `map`. Maps are `room_width` columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. The width defaults to 12 and may be 12–24; wider rooms scroll horizontally during play. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`, and each supplies four background subpalettes.
+Each v1 project has `version`, `title`, and a `rooms` array, plus optional `room_width` and `room_height`. A project may also carry `tiles`, a list of `{index, pixels}` CHR overrides whose pixels are 8 × 8 rows of values 0–3. A room has `name`, `theme`, and `map`. Maps are `room_width` columns by `room_height` rows, with a wall border, exactly one spawn and exit, and one to twelve cores. Width defaults to 12 (12–24) and height to 10 (10–20); a room scrolls horizontally when wider or vertically when taller, but a cartridge scrolls on one axis only. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`, and each supplies four background subpalettes.
 
 | Character | Meaning |
 | --- | --- |
@@ -240,7 +240,7 @@ A binary tile edit plan has `source_sha256` from `inspect` and a `tiles` array o
 
 | Component | v0.5.1 scope |
 | --- | --- |
-| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, rooms 12–24 cells wide with horizontal scrolling, two-channel music, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
+| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, rooms 12–24 cells wide or 10–20 rows tall with single-axis scrolling, four theme soundtracks, two-channel music, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
 | Existing ROM support | Header and bank inspection, PRG listing and fixed-size edits, CHR tile work, and BPS/IPS import/export. Semantic changes to existing levels and enemies remain game-specific. CHR-RAM games keep their tile patterns elsewhere. |
 | FDS | fwNES side and directory inspection, file extraction and equal-length payload replacement. QD, disk rebuilding, file resizing, and FDS emulation are future work. |
 | Emulator | Bundled JSNES for supported iNES mappers without trainers. The included tests cover the original NROM engine in emulation. Physical hardware remains untested. |

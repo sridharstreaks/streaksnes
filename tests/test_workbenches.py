@@ -195,6 +195,25 @@ class ExpandedPatchTest(unittest.TestCase):
         self.assertLess(len(patch), len(appended) // 4)
 
 
+def play_through(test, project):
+    binary = build.compile_project(project)
+    node = shutil.which('node')
+    if node is None:
+        test.skipTest('Node.js is required for the JSNES playtest')
+    with tempfile.TemporaryDirectory() as directory:
+        rom_path = Path(directory) / 'game.nes'
+        project_path = Path(directory) / 'project.json'
+        rom_path.write_bytes(binary)
+        project_path.write_text(json.dumps(project), encoding='utf-8')
+        result = subprocess.run([node, 'tools/playtest.cjs', str(rom_path), str(project_path)],
+                                cwd=EXAMPLES.parent, capture_output=True, text=True, timeout=120)
+    test.assertEqual(result.returncode, 0, result.stderr)
+    report = json.loads(result.stdout)
+    test.assertEqual(report['result'], 'pass')
+    test.assertTrue(report['victory_screen'])
+    return report
+
+
 class ScrollingEngineTest(unittest.TestCase):
     def test_wide_room_project_plays_through_in_emulation(self):
         width = 24
@@ -208,21 +227,22 @@ class ScrollingEngineTest(unittest.TestCase):
 
         project = {'version': 1, 'room_width': width, 'title': 'WIDE RELAY',
                    'rooms': [wide_room('WIDE HALL'), wide_room('SCROLL WAY')]}
-        binary = build.compile_project(project)
-        node = shutil.which('node')
-        if node is None:
-            self.skipTest('Node.js is required for the JSNES playtest')
-        with tempfile.TemporaryDirectory() as directory:
-            rom_path = Path(directory) / 'wide.nes'
-            project_path = Path(directory) / 'wide.json'
-            rom_path.write_bytes(binary)
-            project_path.write_text(json.dumps(project), encoding='utf-8')
-            result = subprocess.run([node, 'tools/playtest.cjs', str(rom_path), str(project_path)],
-                                    cwd=EXAMPLES.parent, capture_output=True, text=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        report = json.loads(result.stdout)
-        self.assertEqual(report['result'], 'pass')
-        self.assertTrue(report['victory_screen'])
+        report = play_through(self, project)
+        self.assertEqual(len(report['rooms']), 2)
+
+    def test_tall_room_project_plays_through_in_emulation(self):
+        height = 20
+
+        def tall_room(name, core_row):
+            rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * (height - 2) + ['#' * 12]
+            rows[1] = '#S' + '.' * 9 + '#'
+            rows[core_row] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
+            rows[height - 2] = '#' + '.' * 9 + 'D#'
+            return {'name': name, 'theme': 'canopy', 'map': rows}
+
+        project = {'version': 1, 'room_height': height, 'title': 'TALL RELAY',
+                   'rooms': [tall_room('TALL HALL', 10), tall_room('DEEP SHAFT', 15)]}
+        report = play_through(self, project)
         self.assertEqual(len(report['rooms']), 2)
 
 
