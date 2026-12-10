@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
+from . import ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
 from .project import ForgeError, THEMES, apply_plan
 
 
@@ -79,6 +79,7 @@ def cli():
         'make-patch': ('Create a BPS or IPS patch for a cartridge or disk', ('base', 'target', 'output')),
         'apply-patch': ('Apply a BPS or IPS patch to a cartridge or disk', ('base', 'patch', 'output')),
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
+        'test-game': ('Run scripted controller, RAM and frame assertions', ('rom', 'script')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
         'prove-embedded': ('Build and verify the original embedded-stage demo', ('output',)),
@@ -314,6 +315,11 @@ def cli():
             case 'replay':
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
                 print(emit_json(replay.run(read_binary(args.rom), trace)), end='')
+            case 'test-game':
+                report = gametest.run(read_binary(args.rom), read_json(args.script))
+                print(emit_json(report), end='')
+                if report['result'] != 'pass':
+                    raise ForgeError(f'{report["failed"]} of {report["tests_run"]} game tests failed.')
             case 'discover' | 'complete-stage':
                 if args.rom.resolve() == args.output.resolve() or (
                         args.output.exists() and args.rom.exists() and args.output.samefile(args.rom)):

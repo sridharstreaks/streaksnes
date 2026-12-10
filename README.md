@@ -139,6 +139,12 @@ python3 -m forge apply-patch signal.nes extension.bps patched.nes
 
 `python3 -m forge --help` lists the complete interface, including `propose`, `propose-tile`, `inspect`, `read-tiles`, and `edit-tiles`. Use `node tools/playtest.cjs` for a JSON report from a controller-driven run that visits every room, collects cores, reaches the win screen, and restarts.
 
+Use `test-game` for scripted assertions. A JSON script lists named tests of ordered steps: frame counts, controller taps, holds and releases, RAM expectations, a minimum count of distinct rendered pixels, or a 256 × 240 RGB frame hash. Each test boots the cartridge from power-on, and every failing assertion is reported per test.
+
+```sh
+python3 -m forge test-game signal.nes examples/game-tests.json
+```
+
 ### Embedded-stage prototype
 
 `python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Relay Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).

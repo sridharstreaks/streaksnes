@@ -1,0 +1,16 @@
+{
+  "tests": [
+    {
+      "name": "open the first room and take one step",
+      "steps": [
+        {"frames": 85},
+        {"ram": {"6": 0}},
+        {"pixels": 2},
+        {"tap": "START", "held": 5, "released": 18},
+        {"ram": {"6": 1, "5": 0}},
+        {"tap": "RIGHT"},
+        {"ram": {"7": 14}}
+      ]
+    }
+  ]
+}
