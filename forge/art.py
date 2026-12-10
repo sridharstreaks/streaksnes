@@ -148,6 +148,19 @@ def decode_png(data):
     return width, height, rgba
 
 
+def encode_png(width, height, rows):
+    """Encode RGB rows (three components per pixel) as a PNG."""
+    header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+
+    def chunk(kind, payload):
+        return (struct.pack('>I', len(payload)) + kind + payload
+                + struct.pack('>I', binascii.crc32(kind + payload) & 0xFFFFFFFF))
+
+    body = b''.join(b'\x00' + bytes(row) for row in rows)
+    return (SIGNATURE + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(body))
+            + chunk(b'IEND', b''))
+
+
 def parse_palette(data):
     """Normalize a 192-byte or 1,536-byte RGB palette to 64 RGB triples."""
     if len(data) in (192, 1536):

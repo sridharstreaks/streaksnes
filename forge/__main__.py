@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
+from . import ai, analysis_ai, art, asm, bps, build, capture, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
 from .project import ForgeError, THEMES, apply_plan
 
 
@@ -79,6 +79,7 @@ def cli():
         'make-patch': ('Create a BPS or IPS patch for a cartridge or disk', ('base', 'target', 'output')),
         'apply-patch': ('Apply a BPS or IPS patch to a cartridge or disk', ('base', 'patch', 'output')),
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
+        'capture': ('Render a replay frame and export its editable level map', ('rom', 'trace', 'output')),
         'test-game': ('Run scripted controller, RAM and frame assertions', ('rom', 'script')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
@@ -129,6 +130,7 @@ def cli():
     options.choices['compare-audits'].add_argument('--baseline', type=Path, action='append', required=True)
     options.choices['discover'].add_argument('--budget', type=int, default=discovery.DEFAULT_BUDGET)
     options.choices['discover'].add_argument('--depth', type=int, default=discovery.DEFAULT_DEPTH)
+    options.choices['capture'].add_argument('--frame', type=int, required=True)
     options.choices['complete-stage'].add_argument('--profile', choices=completion.PROFILES, required=True)
     options.choices['complete-stage'].add_argument('--budget', type=int, default=completion.DEFAULT_BUDGET)
     for action in ('extract-fds', 'replace-fds'):
@@ -315,6 +317,16 @@ def cli():
             case 'replay':
                 trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
                 print(emit_json(replay.run(read_binary(args.rom), trace)), end='')
+            case 'capture':
+                trace = replay.parse_trace(read_binary(args.trace, replay.MAX_TRACE))
+                result = capture.run(read_binary(args.rom), trace, args.frame)
+                args.output.mkdir(parents=True, exist_ok=True)
+                (args.output / 'screen.png').write_bytes(result['png'])
+                (args.output / 'tiles.png').write_bytes(result['tiles'])
+                write_json(args.output / 'level.tmj', result['map'])
+                summary = {key: result[key] for key in ('frame', 'rom_sha256', 'nametable_sha256')}
+                write_json(args.output / 'capture.json', summary)
+                print(emit_json(summary), end='')
             case 'test-game':
                 report = gametest.run(read_binary(args.rom), read_json(args.script))
                 print(emit_json(report), end='')

@@ -8,7 +8,7 @@ import json
 import os
 import webbrowser
 
-from . import ai, analysis_ai, art, bps, build, fds, gametest, host_analysis, ips, mesen, patches, prg, quality, replay, rom, terrain, tiled
+from . import ai, analysis_ai, art, bps, build, capture, fds, gametest, host_analysis, ips, mesen, patches, prg, quality, replay, rom, terrain, tiled
 from .project import ForgeError, apply_plan
 from .resources import ROOT
 
@@ -132,6 +132,10 @@ def handle(path, data):
         return replay.run(decode(data['rom']), data['trace'])
     if path == '/api/test-game':
         return gametest.run(decode(data['rom']), data['script'])
+    if path == '/api/capture':
+        result = capture.run(decode(data['rom']), data['trace'], data['frame'])
+        return {'frame': result['frame'], 'png': encode(result['png']), 'tiles': encode(result['tiles']),
+                'map': result['map']}
     if path == '/api/replay-preview':
         trace = data['trace']
         if not isinstance(trace, dict) or type(trace.get('frames')) is not int:

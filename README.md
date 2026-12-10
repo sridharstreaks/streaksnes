@@ -145,6 +145,12 @@ Use `test-game` for scripted assertions. A JSON script lists named tests of orde
 python3 -m forge test-game signal.nes examples/game-tests.json
 ```
 
+Use `capture` to look at any cartridge visually. It runs a replay to a chosen frame and writes the rendered screen, a pattern-table sheet and an editable Tiled map with the captured nametable, so a discovered level can be inspected and edited in Tiled.
+
+```sh
+python3 -m forge capture game.nes replay.json captured --frame 1200
+```
+
 ### Embedded-stage prototype
 
 `python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Relay Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).
