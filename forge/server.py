@@ -8,7 +8,7 @@ import json
 import os
 import webbrowser
 
-from . import adapters, ai, analysis_ai, bps, build, completion, fds, generation, host_analysis, ips, mesen, patches, prg, quality, replay, rom, terrain
+from . import adapters, ai, analysis_ai, art, bps, build, completion, fds, generation, host_analysis, ips, mesen, patches, prg, quality, replay, rom, terrain, tiled
 from .project import ForgeError, apply_plan
 from .resources import ROOT
 
@@ -113,6 +113,15 @@ def handle(path, data):
         binary = decode(data['rom'])
         target = rom.replace_chr(binary, data['start'], decode(data['chr']), data['source_sha256'])
         return binary_edit_result(binary, target)
+    if path == '/api/import-chr':
+        palette = art.parse_palette(decode(data['palette'])) if data.get('palette') else None
+        converted = art.png_to_chr(decode(data['png']), data['slots'], palette)
+        return {'chr': encode(converted), 'tiles': len(converted) // 16}
+    if path == '/api/import-tiled':
+        return {'project': tiled.import_map(data['map'], data.get('legend'), layer=data.get('layer'),
+                                            title=data.get('title'), theme=data.get('theme'))}
+    if path == '/api/export-tiled':
+        return {'map': tiled.export_map(data['project'], data.get('legend'))}
     if path == '/api/inspect-fds':
         return {'image': asdict(fds.inspect(decode(data['disk'])))}
     if path == '/api/extract-fds':

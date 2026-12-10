@@ -38,6 +38,17 @@ class AssemblerTest(unittest.TestCase):
         original = (ROOT / 'examples/cartridges/signal-below.nes').read_bytes()
         self.assertEqual(build.compile_project(build.reopen(original)), original)
 
+    def test_project_capacity_builds_and_reopens(self):
+        rooms = []
+        for index in range(64):
+            rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * 8 + ['#' * 12]
+            rows[1] = '#S' + '.' * 9 + '#'
+            rows[4] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
+            rows[8] = '#' + '.' * 9 + 'D#'
+            rooms.append({'name': f'ROOM {index + 1:02d}', 'theme': 'tidal', 'map': rows})
+        project = {'version': 1, 'title': 'CAPACITY TEST', 'rooms': rooms}
+        self.assertEqual(build.reopen(build.compile_project(project)), project)
+
     def test_expression_and_layout_directives(self):
         source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'
         self.assertEqual(asm.assemble(source).code, bytes.fromhex('1020ffff000000000180a902'))

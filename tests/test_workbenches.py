@@ -127,6 +127,18 @@ class ProgramTest(unittest.TestCase):
         with self.assertRaisesRegex(ForgeError, 'overlap'):
             prg.edit(BASE, {**PLAN, 'edits': PLAN['edits'] * 2})
 
+    def test_mmc1_fixed_window_maps_vectors_and_listings(self):
+        mmc1 = bytearray(BASE)
+        mmc1[6] = 0x10
+        cart = rom.inspect(mmc1)
+        self.assertEqual(prg.layout(cart), 'MMC1')
+        row = prg.disassemble(mmc1, cart.prg_bytes - 0x4000, count=1)['instructions'][0]
+        self.assertEqual(row['cpu_address'], 0xC000)
+        vector_at = cart.prg_offset + cart.prg_bytes - 4
+        mmc1[vector_at:vector_at + 2] = (0xC123).to_bytes(2, 'little')
+        reset = next(v for v in prg.disassemble(mmc1, 0, count=1)['vectors'] if v['name'] == 'RESET')
+        self.assertEqual((reset['cpu_address'], reset['prg_offset']), (0xC123, cart.prg_bytes - 0x4000 + 0x123))
+
 
 class FormatTest(unittest.TestCase):
     def test_ips_eof_offset_rle_and_size(self):

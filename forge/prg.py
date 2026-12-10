@@ -72,13 +72,16 @@ def cpu_address(cart, offset):
     if strategy == 'UxROM':
         base = 0xC000 if offset >= cart.prg_bytes - BANK_SIZE else 0x8000
         return base + offset % BANK_SIZE
+    if strategy == 'MMC1' and offset >= cart.prg_bytes - BANK_SIZE:
+        # The common fixed mode maps the last 16 KiB bank at $C000.
+        return 0xC000 + offset % BANK_SIZE
     if strategy == 'MMC3' and offset >= cart.prg_bytes - 0x2000:
         return 0x10000 - cart.prg_bytes + offset
     return None
 
 
 def vector_info(cart, payload):
-    if layout(cart) in ('File offsets', 'MMC1'):
+    if layout(cart) == 'File offsets':
         return []
     result = []
     for index, name in enumerate(VECTORS):
@@ -89,6 +92,8 @@ def vector_info(cart, payload):
         if layout(cart) == 'NROM' and value >= 0x8000:
             offset = (value - 0x8000) % cart.prg_bytes
         elif layout(cart) == 'UxROM' and value >= 0xC000:
+            offset = cart.prg_bytes - BANK_SIZE + value - 0xC000
+        elif layout(cart) == 'MMC1' and value >= 0xC000:
             offset = cart.prg_bytes - BANK_SIZE + value - 0xC000
         elif layout(cart) == 'MMC3' and value >= 0xe000:
             offset = cart.prg_bytes - 0x10000 + value

@@ -189,6 +189,27 @@ PRG plans use `source_sha256` and an `edits` list. Each edit has a zero-based PR
 
 The linear decoder supports the official 6502 instruction set. Unofficial opcodes appear as raw bytes. Static tracing walks direct jumps, calls and both branch paths from NROM vectors. Indirect jumps and unresolved addresses appear as stops in the JSON. UxROM listings identify the fixed upper bank and display switchable offsets against their usual lower CPU window. Other mappers use file offsets or a manually supplied CPU origin. A FCEUX CDL adds runtime markings to a linear listing. Each log must match its ROM revision, and unlogged bytes remain unclassified.
 
+### Import art and maps from standard tools
+
+Exchange room projects with [Tiled](https://www.mapeditor.org/) as JSON. Export writes one finite orthogonal map with every room in a row; the embedded legend, title, room names and themes make the round trip lossless. Import slices any map whose width is a multiple of 12 and height a multiple of 10 into rooms, row by row, and validates the result like any project.
+
+```sh
+python3 -m forge export-tiled examples/signal-below.json map.tmj
+python3 -m forge import-tiled map.tmj project.json
+python3 -m forge import-tiled edited.tmj project.json --layer Level --theme lunar --title "MY GAME"
+```
+
+Without `--legend`, import uses the legend stored in the map. A legend maps Tiled tile IDs to room cells, for example `{"1": ".", "2": "#", "3": "S", "4": "*", "5": "D", "6": "X"}`.
+
+`import-chr` converts a PNG sheet to 2bpp CHR tiles. Width and height must be multiples of 8; each pixel maps to the nearest of four NES colors, and alpha below 50% becomes color 0. This is the same mapping the Studio's PNG import previews.
+
+```sh
+python3 -m forge import-chr sheet.png tiles.chr --slots 0x0F 0x21 0x11 0x30
+python3 -m forge import-chr sheet.png tiles.chr --slots 0x0F 0x21 0x11 0x30 --palette custom.pal
+```
+
+A 192-byte or 1,536-byte RGB `.pal` file overrides the built-in NTSC colors. Stage the result at a tile range with `write-chr`.
+
 ### Project format
 
 Each v1 project has `version`, `title`, and a `rooms` array. A room has `name`, `theme`, and `map`. Maps are 12 columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`.
@@ -218,7 +239,7 @@ A binary tile edit plan has `source_sha256` from `inspect` and a `tiles` array o
 
 | Component | v0.5.1 scope |
 | --- | --- |
-| Builder | Original mapper 0 engine, one fixed ruleset, 16 rooms per project, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
+| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
 | Existing ROM support | Header and bank inspection, PRG listing and fixed-size edits, CHR tile work, and BPS/IPS import/export. Semantic changes to existing levels and enemies require a game-specific adapter. CHR-RAM games keep their tile patterns elsewhere. |
 | External game adapters | Exact cartridge identification, stage manifest editing, source-based builds and verified BPS patches for the pinned *Chase* revision. The stage picker covers the shipped cartridges. Edited Chase builds can jump directly to Stage 6, record a clear, and export a fresh replay verified from power-on. Stallar 0.1.0 supports a ROM-only extension to its scrolling opening. |
 | FDS | fwNES side and directory inspection, file extraction and equal-length payload replacement. QD, disk rebuilding, file resizing, and FDS emulation are future work. |

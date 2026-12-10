@@ -5,9 +5,9 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import adapters, ai, analysis_ai, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, uxrom
+from . import adapters, ai, analysis_ai, art, asm, bps, build, completion, discovery, embedded, fds, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
 from .adapters import batman, chase, mighty_native, mitsume, stallar
-from .project import ForgeError, apply_plan
+from .project import ForgeError, THEMES, apply_plan
 
 
 def read_json(path):
@@ -51,6 +51,9 @@ def cli():
         'edit-tiles': ('Apply a SHA-256-bound CHR edit plan', ('rom', 'plan', 'output')),
         'read-chr': ('Extract a contiguous raw .chr tile range', ('rom', 'output')),
         'write-chr': ('Replace a contiguous raw .chr range on a matching base', ('rom', 'payload', 'output')),
+        'import-chr': ('Convert a PNG sheet to CHR tiles using four NES colors', ('image', 'output')),
+        'import-tiled': ('Import a Tiled JSON map as a validated room project', ('map', 'output')),
+        'export-tiled': ('Export a room project as a Tiled JSON map', ('project', 'output')),
         'disassemble': ('Decode a PRG region to JSON, optionally with a FCEUX CDL', ('rom', 'output')),
         'trace': ('Walk static NROM paths from interrupt vectors', ('rom', 'output')),
         'mesen-trace': ('Record CPU RAM and physical PRG access in Mesen', ('rom', 'output')),
@@ -102,6 +105,15 @@ def cli():
     options.choices['read-chr'].add_argument('--count', type=integer, required=True)
     for action in ('read-chr', 'write-chr'):
         options.choices[action].add_argument('--start', type=integer, default=0)
+    options.choices['import-chr'].add_argument('--slots', type=integer, nargs=4, required=True,
+                                              metavar=('COLOR', 'COLOR', 'COLOR', 'COLOR'),
+                                              help='Four NES color indices, such as 0x0F 0x21 0x11 0x30')
+    options.choices['import-chr'].add_argument('--palette', type=Path)
+    options.choices['import-tiled'].add_argument('--legend', type=Path)
+    options.choices['import-tiled'].add_argument('--layer')
+    options.choices['import-tiled'].add_argument('--title')
+    options.choices['import-tiled'].add_argument('--theme', choices=list(THEMES))
+    options.choices['export-tiled'].add_argument('--legend', type=Path)
     for action in ('disassemble', 'explain-prg'):
         options.choices[action].add_argument('--offset', type=integer, default=0)
         options.choices[action].add_argument('--count', type=integer, default=42)
@@ -190,6 +202,16 @@ def cli():
             case 'write-chr':
                 args.output.write_bytes(rom.replace_chr(read_binary(args.rom), args.start,
                                                         read_binary(args.payload), args.sha256))
+            case 'import-chr':
+                palette = art.parse_palette(read_binary(args.palette)) if args.palette else None
+                args.output.write_bytes(art.png_to_chr(read_binary(args.image, art.MAX_IMAGE), args.slots, palette))
+            case 'import-tiled':
+                legend = read_json(args.legend) if args.legend else None
+                write_json(args.output, tiled.import_map(read_json(args.map), legend, layer=args.layer,
+                                                         title=args.title, theme=args.theme))
+            case 'export-tiled':
+                legend = read_json(args.legend) if args.legend else None
+                write_json(args.output, tiled.export_map(read_json(args.project), legend))
             case 'disassemble' | 'explain-prg':
                 log = read_binary(args.cdl) if args.cdl else None
                 binary = read_binary(args.rom)

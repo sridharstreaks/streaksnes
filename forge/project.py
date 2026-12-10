@@ -5,7 +5,7 @@ from copy import deepcopy
 import re
 
 WIDTH, HEIGHT = 12, 10
-MAX_ROOMS = 16
+MAX_ROOMS = 64
 THEMES = {
     'tidal': (0x01, 0x1C, 0x2C),
     'foundry': (0x06, 0x16, 0x27),
