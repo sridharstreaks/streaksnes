@@ -13,7 +13,7 @@ HEADER = b'NES\x1a\x02\x01\x01' + bytes(9)
 PRG_LENGTH = 32768
 SOURCE_OFFSET = 0x4000
 MAGIC = b'NESFORGE:1\0'
-GAME_TILE = dict(zip(CELLS, (1, 5, 1, 21, 9, 13)))
+GAME_TILE = dict(zip(CELLS, (1, 5, 1, 21, 9, 13, 25)))
 
 
 def line(name, content):

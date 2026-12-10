@@ -147,11 +147,11 @@ Use `prove-interlude` for the independent story demo with A/B route choices, and
 
 ### Edit an existing build
 
-Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00FA` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
+Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `00FD` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
 
 ```sh
 python3 -m forge build examples/signal-below.json signal.nes
-python3 -m forge disassemble signal.nes code.json --offset 0xFA
+python3 -m forge disassemble signal.nes code.json --offset 0xFD
 python3 -m forge trace signal.nes trace.json
 python3 -m forge edit-prg signal.nes examples/quick-step-prg.json quick.nes
 python3 -m forge make-patch signal.nes quick.nes quick.ips --format ips
@@ -197,6 +197,7 @@ Each v1 project has `version`, `title`, and a `rooms` array, plus an optional `r
 | `*` | Core |
 | `D` | Exit |
 | `X` | Hazard |
+| `E` | Patrol enemy |
 
 A project edit plan has a text `summary` and an `operations` array. Operations run in order and the complete result is validated before writing. Coordinates and room indexes are zero-based.
 

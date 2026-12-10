@@ -4,7 +4,7 @@ import json
 import unittest
 
 from forge import asm, build, prg
-from forge.project import ForgeError
+from forge.project import ForgeError, validate
 from forge.resources import ROOT
 
 
@@ -69,6 +69,13 @@ class AssemblerTest(unittest.TestCase):
             build.compile_project({**project, 'room_width': 25})
         with self.assertRaisesRegex(ForgeError, '16 cells'):
             build.compile_project({**project, 'room_width': 16})
+
+    def test_room_enemy_limit(self):
+        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        room = json.loads(json.dumps(project['rooms'][0]))
+        room['map'][1] = '#S' + 'E' * 9 + '#'
+        with self.assertRaisesRegex(ForgeError, 'at most 8 enemies'):
+            validate({**project, 'rooms': [room]})
 
     def test_expression_and_layout_directives(self):
         source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'

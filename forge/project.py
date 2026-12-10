@@ -13,8 +13,9 @@ THEMES = {
     'canopy': (0x09, 0x19, 0x29),
     'lunar': (0x02, 0x13, 0x33),
 }
-CELLS = '.#S*DX'
+CELLS = '.#S*DXE'
 TITLE = r'[A-Z0-9 .!?-]+'
+MAX_ENEMIES = 8
 
 
 class ForgeError(ValueError):
@@ -62,6 +63,8 @@ def validate_room(room, index, *, widths=(WIDTH,)):
     flat = ''.join(rows)
     if flat.count('S') != 1 or flat.count('D') != 1 or not 1 <= flat.count('*') <= 12:
         raise ForgeError(f'{context} needs exactly one spawn, one exit and 1–12 cores.')
+    if flat.count('E') > MAX_ENEMIES:
+        raise ForgeError(f'{context} can hold at most {MAX_ENEMIES} enemies.')
     if any(row.count('*') > 5 for row in rows):
         raise ForgeError(f'{context} can show up to five cores on one row.')
     if (rows[0] != '#' * width or rows[-1] != '#' * width

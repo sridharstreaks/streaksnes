@@ -13,7 +13,11 @@ from forge.project import ForgeError
 EXAMPLES = Path(__file__).resolve().parent.parent / 'examples'
 BASE = build.compile_project(json.loads((EXAMPLES / 'signal-below.json').read_text(encoding='utf-8')))
 DISK = (EXAMPLES / 'cartridges' / 'forge-data-demo.fds').read_bytes()
-PLAN = json.loads((EXAMPLES / 'quick-step-prg.json').read_text())
+CART = rom.inspect(BASE)
+TARGET = next(row for row in prg.trace(BASE, count=4096)['instructions']
+              if row['mnemonic'] == 'LDA' and row['operand'] == '#$07')
+PLAN = {'source_sha256': CART.sha256,
+        'edits': [{'offset': TARGET['prg_offset'], 'before': 'A9 07', 'after': 'A9 05'}]}
 
 
 class QualityAuditTest(unittest.TestCase):
@@ -220,6 +224,42 @@ class ScrollingEngineTest(unittest.TestCase):
         self.assertEqual(report['result'], 'pass')
         self.assertTrue(report['victory_screen'])
         self.assertEqual(len(report['rooms']), 2)
+
+
+class EnemyEngineTest(unittest.TestCase):
+    def test_patrol_moves_and_contact_restarts_the_room(self):
+        rows = ['#' * 12] + ['#' + '.' * 10 + '#'] * 8 + ['#' * 12]
+        rows[1] = '#S.......E.#'
+        rows[4] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
+        rows[8] = '#' + '.' * 9 + 'D#'
+        project = {'version': 1, 'title': 'ENEMY RELAY',
+                   'rooms': [{'name': 'PATROL HALL', 'theme': 'lunar', 'map': rows}]}
+        binary = build.compile_project(project)
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('Node.js is required for the JSNES playtest')
+        script = """
+          const assert = require('node:assert/strict');
+          const {NES, Controller} = require('./web/vendor/jsnes.js');
+          const nes = new NES({emulateSound: false});
+          nes.loadROM(require('node:fs').readFileSync(0).toString('latin1'));
+          const frames = n => { for (let i = 0; i < n; i++) nes.frame(); };
+          frames(85);
+          nes.buttonDown(1, Controller.BUTTON_START); frames(3); nes.buttonUp(1, Controller.BUTTON_START);
+          const seen = new Set();
+          let muted = false;
+          for (let i = 0; i < 400; i++) {
+            nes.frame();
+            seen.add(nes.cpu.mem[0x400]);
+            if (nes.cpu.mem[0x19]) muted = true;
+          }
+          assert.ok(seen.size > 2, 'enemy patrols: ' + [...seen].join(','));
+          assert.ok(muted, 'contact plays the damage jingle');
+          assert.equal(nes.cpu.mem[7], 13, 'player restarts at the spawn');
+        """
+        result = subprocess.run([node, '-e', script], cwd=EXAMPLES.parent, input=binary,
+                                capture_output=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
 
 
 if __name__ == '__main__':

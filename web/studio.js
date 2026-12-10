@@ -10,7 +10,7 @@ const make = (tag, text, className) => {
 const click = (id, action) => $(id).addEventListener('click', action);
 const tiles = {
   '.': ['Floor', '·'], '#': ['Wall', ''], S: ['Spawn', '●'],
-  '*': ['Core', '◆'], D: ['Exit', '▣'], X: ['Hazard', '×'],
+  '*': ['Core', '◆'], D: ['Exit', '▣'], X: ['Hazard', '×'], E: ['Enemy', '☠'],
 };
 const state = {project: null, selected: 0, brush: '#', base: null, build: null, review: null,
   tab: 'project', cartridge: null, rom: null, romName: '', start: 0, page: [], tile: 0, ink: 3, edits: new Map()};

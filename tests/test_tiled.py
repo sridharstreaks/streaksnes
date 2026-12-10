@@ -41,9 +41,9 @@ class TiledTest(unittest.TestCase):
         self.assertEqual(tiled.import_map(exported), EXAMPLE)
 
     def test_custom_legend_round_trips_through_map_properties(self):
-        legend = {'10': '.', '11': '#', '12': 'S', '13': '*', '14': 'D', '15': 'X'}
+        legend = {'10': '.', '11': '#', '12': 'S', '13': '*', '14': 'D', '15': 'X', '16': 'E'}
         exported = tiled.export_map(EXAMPLE, legend)
-        self.assertEqual(exported['tilesets'][0]['tilecount'], 15)
+        self.assertEqual(exported['tilesets'][0]['tilecount'], 16)
         self.assertEqual(tiled.import_map(exported), EXAMPLE)
 
     def test_map_slices_into_a_room_grid_and_ignores_flip_flags(self):

@@ -47,6 +47,9 @@ draw_lo = $22
 draw_hi = $23
 draw_tile = $24
 draw_col = $25
+enemy_count = $26
+enemy_pos = $0400
+enemy_dir = $0408
 room_map = $0300
 oam = $0200
 
@@ -108,6 +111,7 @@ play:
     cmp #1
     bne main
     jsr draw_sprites
+    jsr tick_enemies
     jmp main
 
 nmi:
@@ -220,6 +224,8 @@ enter_cell:
     lda candidate
     sta player
     jsr follow_camera
+    jsr check_enemy_hit
+    bcs damaged
     ldy candidate
     lda room_map,y
     cmp #21
@@ -253,6 +259,65 @@ collect:
     dec cores
     lda #$40
     jsr play_sound
+    rts
+
+; Patrolling enemies live in enemy_pos/enemy_dir parallel arrays.
+check_enemy_hit:
+    ldy #0
+enemy_check_loop:
+    cpy enemy_count
+    bcs enemy_check_clear
+    lda enemy_pos,y
+    cmp player
+    beq enemy_check_hit
+    iny
+    jmp enemy_check_loop
+enemy_check_hit:
+    sec
+    rts
+enemy_check_clear:
+    clc
+    rts
+
+tick_enemies:
+    lda anim
+    and #7
+    bne enemy_done
+    ldy #0
+enemy_loop:
+    cpy enemy_count
+    bcs enemy_done
+    lda enemy_pos,y
+    clc
+    adc enemy_dir,y
+    sta candidate
+    tax
+    lda room_map,x
+    cmp #5
+    bne enemy_move
+    lda #0
+    sec
+    sbc enemy_dir,y
+    sta enemy_dir,y
+    clc
+    lda enemy_pos,y
+    adc enemy_dir,y
+    sta candidate
+    tax
+    lda room_map,x
+    cmp #5
+    beq enemy_next
+enemy_move:
+    lda candidate
+    sta enemy_pos,y
+    cmp player
+    beq enemy_hit
+enemy_next:
+    iny
+    jmp enemy_loop
+enemy_hit:
+    jsr damaged
+enemy_done:
     rts
 
 play_sound:
@@ -515,6 +580,25 @@ copy_map:
     cpy #room_cells
     bne copy_map
 
+    ldy #0
+    ldx #0
+enemy_scan:
+    lda room_map,x
+    cmp #25
+    bne enemy_scan_next
+    lda #1
+    sta room_map,x
+    txa
+    sta enemy_pos,y
+    lda #1
+    sta enemy_dir,y
+    iny
+enemy_scan_next:
+    inx
+    cpx #room_cells
+    bne enemy_scan
+    sty enemy_count
+
     ldy room
     lda spawn_col,y
     sec
@@ -686,6 +770,29 @@ next_core:
     iny
     cpy #room_cells
     bne put_cores
+
+    lda #2
+    sta sprite_style
+    lda anim
+    and #$08
+    beq enemy_frame
+    lda #1
+enemy_frame:
+    clc
+    adc #25
+    sta sprite_type
+    ldy #0
+put_enemies:
+    cpy enemy_count
+    bcs enemies_done
+    sty candidate
+    lda enemy_pos,y
+    tay
+    jsr cell_sprite
+    ldy candidate
+    iny
+    jmp put_enemies
+enemies_done:
 
     lda #3
     sta sprite_style

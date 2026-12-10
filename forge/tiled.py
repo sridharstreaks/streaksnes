@@ -6,7 +6,7 @@ from .project import CELLS, HEIGHT, MAX_ROOMS, MAX_WIDTH, MIN_WIDTH, THEMES, WID
 
 # Flip, rotation and hex-rotation flags live above the tile ID.
 FLAGS = 0xF0000000
-DEFAULT_LEGEND = {'.': 1, '#': 2, 'S': 3, '*': 4, 'D': 5, 'X': 6}
+DEFAULT_LEGEND = {'.': 1, '#': 2, 'S': 3, '*': 4, 'D': 5, 'X': 6, 'E': 7}
 
 
 def read_legend(value):
