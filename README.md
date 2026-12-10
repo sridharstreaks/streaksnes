@@ -19,7 +19,7 @@ On Windows, use `py -3` in place of `python3`. The studio opens at [127.0.0.1:87
 | Create an original game | Choose **New project**. Name it, paint a room, add rooms, then select **Build & play**. Export source JSON to keep the editable project, or exchange maps with Tiled under **Map exchange**. |
 | Extend a streaksnes cartridge from binary | Open its `.nes` from **Open project or ROM**. streaksnes recovers the embedded editable project after a byte-for-byte rebuild check. Add or modify rooms, rebuild, and export a BPS patch against the imported ROM. |
 | Inspect or edit cartridge code | In **ROM Lab**, select **Program ROM**. Disassemble a PRG offset, jump to an interrupt vector, trace static NROM paths, or import a FCEUX CDL. Select an offset to stage a byte edit and play the result. |
-| Modify cartridge graphics | Select a CHR tile and paint its palette indices. Import or export raw `.chr` under **Raw CHR and RGB palette**. Load a 192-byte or 1,536-byte RGB `.pal` and choose four color indices for tile previews. |
+| Modify cartridge graphics | Select a CHR tile and paint its palette indices. Import or export raw `.chr` under **Raw CHR and RGB palette**. Load a 192-byte or 1,536-byte RGB `.pal` and choose four color indices for tile previews. In the Create workspace, **Project graphics** repaints the built-in CHR tiles and stores the edits in the project. |
 | Inspect or edit disk files | In **Disk Lab**, open a headered or headerless fwNES `.fds`. Browse each side, extract a file, or replace its payload with an equal-size file. Use **Open sample disk** to try the synthetic two-sided fixture. |
 | Apply or share a patch | ROM Lab and Disk Lab accept BPS and classic IPS. Use the matching base image for either format. BPS verifies source and target checksums. IPS stores offsets and replacement bytes without checksums. |
 
@@ -151,6 +151,19 @@ Use `capture` to look at any cartridge visually. It runs a replay to a chosen fr
 python3 -m forge capture game.nes replay.json captured --frame 1200
 ```
 
+`map-plan` compares an edited Tiled map with that capture. When the original nametable is stored contiguously in the cartridge, it writes a reviewed PRG edit plan for `edit-prg`.
+
+```sh
+python3 -m forge map-plan captured/capture.json edited.tmj game.nes plan.json
+python3 -m forge edit-prg game.nes plan.json patched.nes
+```
+
+`build-c` compiles C and assembly sources with [cc65](https://cc65.github.io/) when `cl65` is installed. It accepts a source file or a directory of `.c`, `.s` and `.asm` files and writes a cartridge.
+
+```sh
+python3 -m forge build-c src/ game.nes --include include/
+```
+
 ### Embedded-stage prototype
 
 `python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Relay Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).
@@ -199,7 +212,7 @@ A 192-byte or 1,536-byte RGB `.pal` file overrides the built-in NTSC colors. Sta
 
 ### Project format
 
-Each v1 project has `version`, `title`, and a `rooms` array, plus an optional `room_width`. A room has `name`, `theme`, and `map`. Maps are `room_width` columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. The width defaults to 12 and may be 12–24; wider rooms scroll horizontally during play. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`.
+Each v1 project has `version`, `title`, and a `rooms` array, plus an optional `room_width`. A project may also carry `tiles`, a list of `{index, pixels}` CHR overrides whose pixels are 8 × 8 rows of values 0–3. A room has `name`, `theme`, and `map`. Maps are `room_width` columns by 10 rows, with a wall border, exactly one spawn and exit, and one to twelve cores. The width defaults to 12 and may be 12–24; wider rooms scroll horizontally during play. Every core and exit needs a safe route from spawn. The four themes are `tidal`, `foundry`, `canopy`, and `lunar`, and each supplies four background subpalettes.
 
 | Character | Meaning |
 | --- | --- |

@@ -117,9 +117,12 @@ def handle(path, data):
         return {'chr': encode(converted), 'tiles': len(converted) // 16}
     if path == '/api/import-tiled':
         return {'project': tiled.import_map(data['map'], data.get('legend'), layer=data.get('layer'),
-                                            title=data.get('title'), theme=data.get('theme'))}
+                                            title=data.get('title'), theme=data.get('theme'),
+                                            room_width=data.get('room_width'))}
     if path == '/api/export-tiled':
         return {'map': tiled.export_map(data['project'], data.get('legend'))}
+    if path == '/api/project-chr':
+        return {'chr': encode(build.compile_chr(data['project']))}
     if path == '/api/inspect-fds':
         return {'image': asdict(fds.inspect(decode(data['disk'])))}
     if path == '/api/extract-fds':

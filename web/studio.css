@@ -91,6 +91,12 @@ textarea { resize: vertical; }
 .map button[data-tile="D"] { background: #413d63; color: #d9c9ff; }
 .map button[data-tile="X"] { background: #542d42; color: #ff9caa; }
 .map button[data-tile="E"] { background: #49305c; color: #e6b0ff; }
+.ink-grid { display: grid; grid-template-columns: repeat(8, 26px); gap: 2px; margin: .7rem 0; }
+.ink-grid button { width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 3px; border: 1px solid var(--line); }
+.ink-grid button[data-ink="0"] { background: #11121a; }
+.ink-grid button[data-ink="1"] { background: #2c4663; }
+.ink-grid button[data-ink="2"] { background: #a4ffe4; }
+.ink-grid button[data-ink="3"] { background: #ffd789; }
 .map button:hover { border-color: var(--text); }
 .brushes { display: flex; flex-wrap: wrap; gap: .33rem; }
 .brushes button { min-height: 30px; padding: .25rem .5rem; }

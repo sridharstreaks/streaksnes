@@ -101,6 +101,8 @@ def run(binary, trace, frame):
         'frame': dump['frame'],
         'rom_sha256': cart.sha256,
         'nametable_sha256': hashlib.sha256(bytes(nametable)).hexdigest(),
+        'nametable': nametable[:960],
+        'palette': palette,
         'png': art.encode_png(WIDTH, HEIGHT, render(nametable, palette, patterns)),
         'tiles': art.encode_png(128, 128, tile_sheet(palette, patterns)),
         'map': tiled_map(nametable),

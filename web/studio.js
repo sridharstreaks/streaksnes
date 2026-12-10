@@ -487,6 +487,63 @@ click('export-tiled', task('project', async () => {
   $('tiled-status').textContent = 'Exported a ' + result.map.width + ' × ' + result.map.height + ' tile map for Tiled.';
 }));
 
+let graphicsPixels = Array.from({length: 8}, () => Array(8).fill(0));
+
+function chrTilePixels(index) {
+  if (!state.build) return null;
+  const info = state.build.cartridge;
+  if (!Number.isInteger(index) || index < 0 || index >= info.chr_bytes / 16) return null;
+  const bytes = Uint8Array.from(atob(state.build.rom), c => c.charCodeAt(0));
+  const offset = info.chr_offset + index * 16;
+  return Array.from({length: 8}, (_, y) => Array.from({length: 8}, (_, x) =>
+    ((bytes[offset + y] >> (7 - x)) & 1) | (((bytes[offset + 8 + y] >> (7 - x)) & 1) << 1)));
+}
+
+function renderGraphics() {
+  $('graphics-grid').replaceChildren(...graphicsPixels.flatMap((row, y) => row.map((ink, x) => {
+    const button = make('button');
+    button.type = 'button';
+    button.dataset.ink = ink;
+    button.title = (x + 1) + ', ' + (y + 1) + ': slot ' + ink;
+    button.addEventListener('click', () => {
+      graphicsPixels[y][x] = (graphicsPixels[y][x] + 1) % 4;
+      renderGraphics();
+    });
+    return button;
+  })));
+}
+
+click('graphics-load', () => {
+  const index = Number($('graphics-index').value);
+  const override = (state.project.tiles || []).find(edit => edit.index === index);
+  const pixels = override ? override.pixels : chrTilePixels(index);
+  if (!pixels) {
+    $('graphics-status').textContent = 'Build the project first, or choose a tile below 512.';
+    return;
+  }
+  graphicsPixels = pixels.map(row => [...row]);
+  renderGraphics();
+  $('graphics-status').textContent = 'Tile ' + index + (override ? ' loaded from the project edit.' : ' loaded from CHR.');
+});
+click('graphics-apply', task('project', async () => {
+  const index = Number($('graphics-index').value);
+  if (!Number.isInteger(index) || index < 0) throw new Error('Choose a tile index from 0 to 511.');
+  const tiles = (state.project.tiles || []).filter(edit => edit.index !== index);
+  tiles.push({index, pixels: graphicsPixels.map(row => [...row])});
+  tiles.sort((a, b) => a.index - b.index);
+  state.project.tiles = tiles;
+  await buildProject();
+  $('graphics-status').textContent = 'Tile ' + index + ' applied and rebuilt.';
+}));
+click('graphics-reset', task('project', async () => {
+  const index = Number($('graphics-index').value);
+  state.project.tiles = (state.project.tiles || []).filter(edit => edit.index !== index);
+  if (!state.project.tiles.length) delete state.project.tiles;
+  await buildProject();
+  $('graphics-status').textContent = 'Tile ' + index + ' reset to the built-in graphics.';
+}));
+renderGraphics();
+
 for (const [value, [name, icon]] of Object.entries(tiles)) {
   const button = make('button');
   button.type = 'button';

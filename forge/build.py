@@ -60,6 +60,16 @@ def make_data(project):
     return '\n'.join(blocks)
 
 
+def compile_chr(project):
+    validate(project)
+    chr = bytearray(pattern_tiles())
+    for edit in project.get('tiles', ()):
+        encoded = bytes(sum(((pixel >> plane) & 1) << (7 - x) for x, pixel in enumerate(row))
+                        for plane in (0, 1) for row in edit['pixels'])
+        chr[edit['index'] * 16:(edit['index'] + 1) * 16] = encoded
+    return bytes(chr)
+
+
 def compile_project(project):
     validate(project)
     assembly = assemble(RUNTIME.read_text(encoding='utf-8') + '\n' + make_data(project), prefer_zero_page=False)
@@ -71,7 +81,7 @@ def compile_project(project):
     prg[:len(assembly.code)] = assembly.code
     prg[SOURCE_OFFSET:SOURCE_OFFSET + len(data)] = data
     struct.pack_into('<HHH', prg, PRG_LENGTH - 6, *(assembly.symbols[n] for n in ('nmi', 'reset', 'irq')))
-    return HEADER + prg + pattern_tiles()
+    return HEADER + prg + compile_chr(project)
 
 
 def reopen(rom):

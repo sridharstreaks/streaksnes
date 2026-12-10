@@ -90,6 +90,20 @@
               <p id="tiled-status" class="bench-note" role="status"></p>
             </div>
           </details>
+          <details class="panel" id="graphics-editor">
+            <summary>Project graphics</summary>
+            <div class="bench-body">
+              <p class="bench-note">Pick a CHR tile, paint its four palette slots, then apply the tile to the project and rebuild.</p>
+              <div class="bench-fields">
+                <label>Tile index<input id="graphics-index" type="number" min="0" max="511" value="17"></label>
+                <button type="button" id="graphics-load">Load tile</button>
+                <button type="button" id="graphics-reset">Reset tile</button>
+              </div>
+              <div id="graphics-grid" class="ink-grid" aria-label="Tile pixels"></div>
+              <div class="actions"><button type="button" id="graphics-apply">Apply tile</button></div>
+              <p id="graphics-status" class="bench-note" role="status"></p>
+            </div>
+          </details>
         </div>
         <aside class="panel preview" aria-labelledby="preview-title">
           <div class="panel-heading">

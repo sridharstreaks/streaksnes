@@ -18,6 +18,24 @@ THEMES = {
 CELLS = '.#S*DXE'
 TITLE = r'[A-Z0-9 .!?-]+'
 MAX_ENEMIES = 8
+MAX_TILES = 512
+
+
+def validate_tiles(tiles):
+    if not isinstance(tiles, list) or not 1 <= len(tiles) <= MAX_TILES:
+        raise ForgeError(f'A graphic edit needs 1–{MAX_TILES} tiles.')
+    seen = set()
+    for edit in tiles:
+        fields(edit, 'index pixels', 'Tile')
+        index = edit['index']
+        if type(index) is not int or not 0 <= index < MAX_TILES or index in seen:
+            raise ForgeError('Tile indexes must be unique and between 0 and 511.')
+        seen.add(index)
+        pixels = edit['pixels']
+        if (not isinstance(pixels, list) or len(pixels) != 8
+                or any(not isinstance(row, list) or len(row) != 8
+                       or any(type(p) is not int or not 0 <= p <= 3 for p in row) for row in pixels)):
+            raise ForgeError('Tile pixels must be an 8 × 8 array with integer values 0–3.')
 
 
 class ForgeError(ValueError):
@@ -35,11 +53,13 @@ def label(text, context, limit):
 
 
 def validate(project, *, room_widths=None):
-    if (not isinstance(project, dict) or set(project) - {'room_width'} != {'version', 'title', 'rooms'}):
+    if (not isinstance(project, dict) or set(project) - {'room_width', 'tiles'} != {'version', 'title', 'rooms'}):
         raise ForgeError('Project requires these fields: version title rooms')
     width = project.get('room_width', WIDTH)
     if type(width) is not int or not MIN_WIDTH <= width <= MAX_WIDTH:
         raise ForgeError(f'Room width must be {MIN_WIDTH}-{MAX_WIDTH}.')
+    if 'tiles' in project:
+        validate_tiles(project['tiles'])
     if type(project['version']) is not int or project['version'] != 1:
         raise ForgeError('Project version must be 1.')
     label(project['title'], 'Game title', 22)

@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from . import ai, analysis_ai, art, asm, bps, build, capture, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
+from . import ai, analysis_ai, art, asm, bps, build, capture, cc65, completion, discovery, embedded, fds, gametest, hook_corpus, hook_verification, host_analysis, host_level, interlude, level_counter, level_probe, mapback, mesen, movies, patches, prg, profile_assistant, quality, replay, rom, scene_mapper, server, terrain, tiled, uxrom
 from .project import ForgeError, THEMES, apply_plan
 
 
@@ -41,6 +41,7 @@ def cli():
     options.choices['serve'].add_argument('--open', action='store_true')
     arguments = {
         'build': ('Compile a project to .nes', ('project', 'output')),
+        'build-c': ('Compile C and assembly sources to a cartridge with cc65', ('source', 'output')),
         'reopen': ('Extract a streaksnes project from its generated .nes', ('rom', 'output')),
         'inspect': ('Read a cartridge header, bank layout and SHA-256', ('rom',)),
         'apply-plan': ('Validate a plan and write the edited project', ('project', 'plan', 'output')),
@@ -80,6 +81,7 @@ def cli():
         'apply-patch': ('Apply a BPS or IPS patch to a cartridge or disk', ('base', 'patch', 'output')),
         'replay': ('Run a controller replay and check its RAM and PPU checkpoints', ('rom', 'trace')),
         'capture': ('Render a replay frame and export its editable level map', ('rom', 'trace', 'output')),
+        'map-plan': ('Convert an edited captured map into a PRG edit plan', ('capture', 'map', 'rom', 'output')),
         'test-game': ('Run scripted controller, RAM and frame assertions', ('rom', 'script')),
         'discover': ('Search a ROM for a cold-boot-replayable checkpoint', ('rom', 'output')),
         'complete-stage': ('Find and verify a completion replay for a supported ROM', ('rom', 'output')),
@@ -131,6 +133,10 @@ def cli():
     options.choices['discover'].add_argument('--budget', type=int, default=discovery.DEFAULT_BUDGET)
     options.choices['discover'].add_argument('--depth', type=int, default=discovery.DEFAULT_DEPTH)
     options.choices['capture'].add_argument('--frame', type=int, required=True)
+    options.choices['build-c'].add_argument('--cc65', type=Path, help='Path to cl65 when it is not on PATH')
+    options.choices['build-c'].add_argument('--include', type=Path, action='append', default=[])
+    options.choices['build-c'].add_argument('--config', type=Path)
+    options.choices['build-c'].add_argument('--optimize', default='irs')
     options.choices['complete-stage'].add_argument('--profile', choices=completion.PROFILES, required=True)
     options.choices['complete-stage'].add_argument('--budget', type=int, default=completion.DEFAULT_BUDGET)
     for action in ('extract-fds', 'replace-fds'):
@@ -159,6 +165,10 @@ def cli():
                 server.serve(args.port, args.open)
             case 'build':
                 args.output.write_bytes(build.compile_project(read_json(args.project)))
+            case 'build-c':
+                cartridge, _ = cc65.build(args.source, args.output, cc65=args.cc65, include=args.include,
+                                          config=args.config, optimize=args.optimize)
+                print(emit_json(asdict(cartridge)), end='')
             case 'reopen':
                 write_json(args.output, build.reopen(read_binary(args.rom)))
             case 'inspect':
@@ -325,8 +335,14 @@ def cli():
                 (args.output / 'tiles.png').write_bytes(result['tiles'])
                 write_json(args.output / 'level.tmj', result['map'])
                 summary = {key: result[key] for key in ('frame', 'rom_sha256', 'nametable_sha256')}
-                write_json(args.output / 'capture.json', summary)
+                write_json(args.output / 'capture.json',
+                           {**summary, 'nametable': result['nametable'], 'palette': result['palette']})
                 print(emit_json(summary), end='')
+            case 'map-plan':
+                plan = mapback.plan(read_json(args.capture), read_json(args.map), read_binary(args.rom))
+                write_json(args.output, plan)
+                print(emit_json({'edits': len(plan['edits']),
+                                 'bytes': sum(len(edit['before']) // 2 for edit in plan['edits'])}), end='')
             case 'test-game':
                 report = gametest.run(read_binary(args.rom), read_json(args.script))
                 print(emit_json(report), end='')

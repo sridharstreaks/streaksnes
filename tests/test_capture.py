@@ -4,7 +4,7 @@ import json
 import shutil
 import unittest
 
-from forge import art, build, capture, rom
+from forge import art, build, capture, mapback, prg, rom
 from forge.project import ForgeError
 from forge.resources import ROOT
 
@@ -43,3 +43,30 @@ class CaptureTest(unittest.TestCase):
             capture.run(BASE, {**TRACE, 'version': 3}, 120)
         with self.assertRaisesRegex(ForgeError, 'ordered'):
             capture.run(BASE, {**TRACE, 'inputs': [[50, 0], [40, 0]]}, 120)
+
+    def test_map_plan_targets_contiguous_prg_data(self):
+        cart = rom.inspect(BASE)
+        payload = bytearray(prg.prg_bytes(BASE, cart))
+        nametable = capture.run(BASE, TRACE, 120)['nametable']
+        at = payload.find(b'\xff' * 960)
+        self.assertGreaterEqual(at, 0)
+        payload[at:at + 960] = bytes(nametable)
+        binary = BASE[:cart.prg_offset] + bytes(payload) + BASE[cart.chr_offset:]
+        result = capture.run(binary, TRACE, 120)
+        edited = json.loads(json.dumps(result['map']))
+        changed = (result['nametable'][100] + 1) % 256
+        edited['layers'][0]['data'][100] = changed + 1
+        plan = mapback.plan({'rom_sha256': result['rom_sha256'], 'nametable': result['nametable']},
+                            edited, binary)
+        self.assertEqual(plan['source_sha256'], result['rom_sha256'])
+        self.assertEqual(plan['edits'][0]['offset'], at + 100)
+        self.assertEqual(plan['edits'][0]['before'], f'{result["nametable"][100]:02x}')
+        self.assertEqual(plan['edits'][0]['after'], f'{changed:02x}')
+
+    def test_map_plan_explains_non_contiguous_levels(self):
+        result = capture.run(BASE, TRACE, 120)
+        edited = json.loads(json.dumps(result['map']))
+        edited['layers'][0]['data'][0] = 2 if edited['layers'][0]['data'][0] != 2 else 3
+        with self.assertRaisesRegex(ForgeError, 'not stored contiguously'):
+            mapback.plan({'rom_sha256': result['rom_sha256'], 'nametable': result['nametable']},
+                         edited, BASE)

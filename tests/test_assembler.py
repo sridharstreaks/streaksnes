@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from forge import asm, build, prg
+from forge import asm, build, prg, rom
 from forge.project import ForgeError, validate
 from forge.resources import ROOT
 
@@ -76,6 +76,31 @@ class AssemblerTest(unittest.TestCase):
         room['map'][1] = '#S' + 'E' * 9 + '#'
         with self.assertRaisesRegex(ForgeError, 'at most 8 enemies'):
             validate({**project, 'rooms': [room]})
+
+    def test_project_tile_overrides_change_chr(self):
+        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        pixels = [[(x + y) % 4 for x in range(8)] for y in range(8)]
+        edited = {**project, 'tiles': [{'index': 17, 'pixels': pixels}]}
+        binary = build.compile_project(edited)
+        cart = rom.inspect(binary)
+        chr_bytes = binary[cart.chr_offset:cart.chr_offset + cart.chr_bytes]
+        expected = bytes(sum(((pixel >> plane) & 1) << (7 - x) for x, pixel in enumerate(row))
+                         for plane in (0, 1) for row in pixels)
+        self.assertEqual(chr_bytes[17 * 16:18 * 16], expected)
+        self.assertEqual(build.reopen(binary), edited)
+        self.assertEqual(build.compile_chr(edited)[17 * 16:18 * 16], expected)
+
+    def test_project_tile_validation(self):
+        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        pixels = [[0] * 8] * 8
+        with self.assertRaisesRegex(ForgeError, '1–512'):
+            validate({**project, 'tiles': []})
+        with self.assertRaisesRegex(ForgeError, 'unique'):
+            validate({**project, 'tiles': [{'index': 1, 'pixels': pixels}, {'index': 1, 'pixels': pixels}]})
+        with self.assertRaisesRegex(ForgeError, '8 × 8'):
+            validate({**project, 'tiles': [{'index': 1, 'pixels': [[0] * 8]}]})
+        with self.assertRaisesRegex(ForgeError, 'between 0 and 511'):
+            validate({**project, 'tiles': [{'index': 512, 'pixels': pixels}]})
 
     def test_expression_and_layout_directives(self):
         source = 'start:\n.db $10, $20\n.res 2, $ff\n.org start+8\n.word start+1\nlda #<start+2'
