@@ -6,7 +6,8 @@ import json
 import struct
 
 from . import asm, bps, build, mesen, replay, rom, scene_mapper, uxrom
-from .graphics import FONT_INDEX, pattern_tiles, tile
+from .engines.room import GAME_TILE
+from .graphics import FONT_INDEX, byte_list, pattern_tiles, tile
 from .project import ForgeError, HEIGHT, THEMES, WIDTH, fields, label, validate
 from .resources import ROOT
 
@@ -37,7 +38,7 @@ def image(lines, room=None, *, page=0, art=None):
                 if not 0 <= column < 32:
                     continue
                 at = (6 + y * 2) * 32 + column
-                base = build.GAME_TILE[cell]
+                base = GAME_TILE[cell]
                 pieces = (21, 1, 3, 4) if cell == '*' else tuple(range(base, base + 4))
                 if art is not None:
                     pieces, palette = art.metatiles[cell]
@@ -79,11 +80,11 @@ def host(mapper=2, *, story=False):
 default_route:
 ''')
         restored = image([(6, 'HOST DEMO'), (13, 'NORTH LINK READY'), (22, 'ORIGINAL ROUTE RESUMED')])
-        story_image = build.byte_list('south_image',
+        story_image = byte_list('south_image',
             image([(6, 'HOST DEMO'), (13, 'SOUTH LINK READY'), (22, 'ORIGINAL ROUTE RESUMED')]))
     program = asm.assemble('\n'.join((host_source, source('ppu.asm'), story_image,
-                                     build.byte_list('title_image', title),
-                                     build.byte_list('restored_image', restored))), origin=origin, prefer_zero_page=False)
+                                     byte_list('title_image', title),
+                                     byte_list('restored_image', restored))), origin=origin, prefer_zero_page=False)
     if len(program.code) > CAVE - origin:
         raise ForgeError('The original host overlaps the reviewed hook space.')
     fixed_size = 0x10000 - origin
@@ -170,7 +171,7 @@ def compile_room(title, room, number, host_symbols, address, *, art=None):
     pages = range(len(dialogue))
     font = FONT_INDEX if art is None else art.font
     panels = [
-        build.byte_list(label_name, [font[char] for char in text.center(32)])
+        byte_list(label_name, [font[char] for char in text.center(32)])
         for index, page in enumerate(dialogue)
         for label_name, text in ((f'page_{index}', page['speaker'] + ' - A'),
                                  (f'page_line_{index}', page['line']))
@@ -189,17 +190,17 @@ def compile_room(title, room, number, host_symbols, address, *, art=None):
         runtime = art.room_runtime(runtime)
     colors = THEMES[room['theme']][0] if art is None else art.palette[1:4]
     compiled = asm.assemble('\n'.join((*symbols, runtime, *panels,
-                                     build.byte_list('dialogue_lo', [f'<page_{i}' for i in pages] or [0]),
-                                     build.byte_list('dialogue_hi', [f'>page_{i}' for i in pages] or [0]),
-                                     build.byte_list('room_panel', panel),
-                                     build.byte_list('stage_colors', colors),
-                                     build.byte_list('stage_cells', (build.GAME_TILE[cell] for cell in cells)),
-                                     build.byte_list('stage_image', rendered),
-                                     build.byte_list('far_image', far_image),
-                                     build.byte_list('camera_goal', camera),
-                                     build.byte_list('player_x', (x & 255 for x in player_x)),
-                                     build.byte_list('player_x_hi', (x >> 8 for x in player_x)),
-                                     build.byte_list('player_y', (51 + i // width * 16 for i in range(len(cells)))))),
+                                     byte_list('dialogue_lo', [f'<page_{i}' for i in pages] or [0]),
+                                     byte_list('dialogue_hi', [f'>page_{i}' for i in pages] or [0]),
+                                     byte_list('room_panel', panel),
+                                     byte_list('stage_colors', colors),
+                                     byte_list('stage_cells', (GAME_TILE[cell] for cell in cells)),
+                                     byte_list('stage_image', rendered),
+                                     byte_list('far_image', far_image),
+                                     byte_list('camera_goal', camera),
+                                     byte_list('player_x', (x & 255 for x in player_x)),
+                                     byte_list('player_x_hi', (x >> 8 for x in player_x)),
+                                     byte_list('player_y', (51 + i // width * 16 for i in range(len(cells)))))),
                             origin=address, prefer_zero_page=False)
     return compiled.code, (safe, len(dialogue), width)
 

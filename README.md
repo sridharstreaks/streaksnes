@@ -2,6 +2,8 @@
 
 streaksnes is a local NES studio and command-line toolkit for creating, inspecting and editing NES games. It builds playable cartridges from room projects, opens existing cartridges for disassembly, tracing, CHR work and byte-level edits, verifies edits in a bundled emulator, and exchanges BPS, IPS and Tiled assets. Famicom Disk System images are supported for inspection and file-level edits. All of it runs locally with the Python standard library.
 
+Two engine templates ship: a top-down room engine and a side-view platformer, sharing one NES runtime.
+
 ## Launch Studio
 
 Requirements are Python 3.10 or later and a modern web browser. streaksnes bundles the emulator and uses the Python standard library. Node.js 18 or later enables controller replays.
@@ -240,7 +242,7 @@ A binary tile edit plan has `source_sha256` from `inspect` and a `tiles` array o
 
 | Component | v0.5.1 scope |
 | --- | --- |
-| Builder | Original mapper 0 engine, one fixed ruleset, 64 rooms per project, rooms 12–24 cells wide or 10–20 rows tall with single-axis scrolling, four theme soundtracks, two-channel music, 32 KiB PRG and 8 KiB CHR. The engine and art live in `forge/runtime.asm` and `forge/graphics.py`. |
+| Builder | Engine templates (top-down rooms and side-view platformer) over one shared NES runtime, one fixed ruleset each, 64 rooms per project, rooms 12–24 cells wide or 10–20 rows tall with single-axis scrolling, four theme soundtracks, two-channel music, 32 KiB PRG and 8 KiB CHR. The runtimes live in `forge/engines` with `forge/common.asm`, and the art in `forge/graphics.py`. |
 | Existing ROM support | Header and bank inspection, PRG listing and fixed-size edits, CHR tile work, and BPS/IPS import/export. Semantic changes to existing levels and enemies remain game-specific. CHR-RAM games keep their tile patterns elsewhere. |
 | FDS | fwNES side and directory inspection, file extraction and equal-length payload replacement. QD, disk rebuilding, file resizing, and FDS emulation are future work. |
 | Emulator | Bundled JSNES for supported iNES mappers without trainers. The included tests cover the original NROM engine in emulation. Physical hardware remains untested. |

@@ -17,6 +17,7 @@ THEMES = {
     'lunar': ((0x02, 0x13, 0x33), (0x02, 0x14, 0x34), (0x02, 0x15, 0x35), (0x02, 0x16, 0x26)),
 }
 CELLS = '.#S*DXE'
+ENGINES = ('room', 'platformer')
 TITLE = r'[A-Z0-9 .!?-]+'
 MAX_ENEMIES = 8
 MAX_TILES = 512
@@ -54,9 +55,11 @@ def label(text, context, limit):
 
 
 def validate(project, *, room_widths=None):
-    if (not isinstance(project, dict) or set(project) - {'room_width', 'room_height', 'tiles'}
+    if (not isinstance(project, dict) or set(project) - {'room_width', 'room_height', 'tiles', 'engine'}
             != {'version', 'title', 'rooms'}):
         raise ForgeError('Project requires these fields: version title rooms')
+    if 'engine' in project and project['engine'] not in ENGINES:
+        raise ForgeError(f'Engine must be one of {", ".join(ENGINES)}.')
     width = project.get('room_width', WIDTH)
     height = project.get('room_height', HEIGHT)
     if type(width) is not int or not MIN_WIDTH <= width <= MAX_WIDTH:

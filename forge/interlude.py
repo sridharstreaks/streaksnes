@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 
 from . import asm, bps, build, embedded, replay, rom, scene_mapper
-from .graphics import pattern_tiles
+from .graphics import byte_list, pattern_tiles
 from .project import ForgeError, fields, label
 
 
@@ -52,7 +52,7 @@ def compile_interlude(spec, origin):
     parts = [f'screen_control = {pattern << 4}', f'pointer = {scratch}', f'page_index = {scratch + 2}', f'stage_result = {result}',
              f'last_page = {len(pages) - 1}', f'blank = {font[" "]}',
              f'result_a = {choices[0]["stage"]}', f'result_b = {choices[1]["stage"]}',
-             program, build.byte_list('palette', palette)]
+             program, byte_list('palette', palette)]
     for index, page in enumerate(pages):
         fields(page, 'speaker line', 'Interlude page')
         label(page['speaker'], 'Speaker', 28)
@@ -62,8 +62,8 @@ def compile_interlude(spec, origin):
             tiles = [font[char] for line in (page['speaker'], page['line'], *controls) for char in line.center(32)]
         except KeyError as error:
             raise ForgeError(f'The resident font has no tile for {error.args[0]!r}.') from error
-        parts.append(build.byte_list(f'page_{index}', tiles))
-    parts.extend(build.byte_list(f'page_{suffix}', (f'{operator}page_{index}' for index in range(len(pages))))
+        parts.append(byte_list(f'page_{index}', tiles))
+    parts.extend(byte_list(f'page_{suffix}', (f'{operator}page_{index}' for index in range(len(pages))))
                  for suffix, operator in (('lo', '<'), ('hi', '>')))
     return asm.assemble('\n'.join(parts), origin=origin).code
 

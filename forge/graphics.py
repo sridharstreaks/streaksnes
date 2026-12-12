@@ -38,6 +38,14 @@ def tile(rows):
                  for plane in (0, 1) for row in rows)
 
 
+def line(name, content):
+    return byte_list(name, (FONT_INDEX[char] for char in content.center(32)))
+
+
+def byte_list(name, values):
+    return f'{name}:\n.byte ' + ','.join(str(v) for v in values)
+
+
 def pattern_tiles():
     tiles = {17: tile(PLAYER), 18: tile(PLAYER_B), 21: tile(CORE_A), 22: tile(CORE_B),
              25: tile(ENEMY_A), 26: tile(ENEMY_B)}
