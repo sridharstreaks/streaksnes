@@ -24,9 +24,9 @@ Contra also has a separate cold-boot story proof at the game's initial stage ent
 
 | Generated fixture | Mappers | Evidence |
 | --- | --- | --- |
-| Signal Depot interlude | 1, 2, 3, 4, 7 | Both choices cold-booted in JSNES and Mesen. The host consumed two distinct result bytes and rendered two distinct destination screens. |
-| Signal Depot scrolling level | 1, 2, 4 | The room replay traversed the wide map, advanced dialogue and returned to the host. A UxROM variant exercised the level-completion stage ID. |
-| Signal Depot resident-art level | 2 | A new scrolling room used the host's resident tiles and palette, displayed dialogue, and returned stage ID 2. The proof ran in JSNES and Mesen. |
+| Host demo interlude | 1, 2, 3, 4, 7 | Both choices cold-booted in JSNES and Mesen. The host consumed two distinct result bytes and rendered two distinct destination screens. |
+| Host demo scrolling level | 1, 2, 4 | The room replay traversed the wide map, advanced dialogue and returned to the host. A UxROM variant exercised the level-completion stage ID. |
+| Host demo resident-art level | 2 | A new scrolling room used the host's resident tiles and palette, displayed dialogue, and returned stage ID 2. The proof ran in JSNES and Mesen. |
 | Transfer and mapper-state fixtures | 1, 2, 4 | No-op parity covers JSR plus direct JMP, indirect JMP and padded stack-based RTS on UxROM. The RTS proof checks the displaced bytes in Mesen's code/data log. A partial MMC1 latch or varying resume state blocks bank-switching hooks. |
 
 ## Running a corpus

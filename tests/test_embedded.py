@@ -36,7 +36,7 @@ class EmbeddedStageTest(unittest.TestCase):
             uxrom.install_call(base, **{**options, 'cave': symbols['reset']})
         with self.assertRaisesRegex(ForgeError, 'vectors'):
             uxrom.install_call(base, **{**options, 'cave': 0xfffa})
-        with self.assertRaisesRegex(ForgeError, 'Signal Depot'):
+        with self.assertRaisesRegex(ForgeError, 'demo host'):
             embedded.install(base[:-1] + bytes([base[-1] ^ 1]), json.loads(embedded.STAGE.read_bytes()))
 
     def test_reviewed_installer_runs_two_rooms_on_each_supported_mapper(self):

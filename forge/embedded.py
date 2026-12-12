@@ -52,10 +52,10 @@ def image(lines, room=None, *, page=0, art=None):
 
 def host(mapper=2, *, story=False):
     title = image([(6, 'HOST DEMO'), (13, 'EXTENSION LINKED'), (22, 'PRESS START')])
-    restored = image([(6, 'SIGNAL DEPOT'), (13, 'DEPOT RESTORED'), (22, 'ORIGINAL ROUTE RESUMED')])
+    restored = image([(6, 'HOST DEMO'), (13, 'STAGE RESTORED'), (22, 'ORIGINAL ROUTE RESUMED')])
     entry = scene_mapper.entry_address(mapper)
     origin = 0xe000 if mapper == 4 else 0xc000
-    host_source = source('depot-host.asm')
+    host_source = source('host-demo.asm')
     init = ''
     if mapper == 1:
         init = scene_mapper.mmc1_write(0) + '\n' + scene_mapper.mmc1_write(0x0e, 0x8000)
@@ -78,9 +78,9 @@ def host(mapper=2, *, story=False):
     jmp draw
 default_route:
 ''')
-        restored = image([(6, 'SIGNAL DEPOT'), (13, 'NORTH DEPOT READY'), (22, 'ORIGINAL ROUTE RESUMED')])
+        restored = image([(6, 'HOST DEMO'), (13, 'NORTH LINK READY'), (22, 'ORIGINAL ROUTE RESUMED')])
         story_image = build.byte_list('south_image',
-            image([(6, 'SIGNAL DEPOT'), (13, 'SOUTH DEPOT READY'), (22, 'ORIGINAL ROUTE RESUMED')]))
+            image([(6, 'HOST DEMO'), (13, 'SOUTH LINK READY'), (22, 'ORIGINAL ROUTE RESUMED')]))
     program = asm.assemble('\n'.join((host_source, source('ppu.asm'), story_image,
                                      build.byte_list('title_image', title),
                                      build.byte_list('restored_image', restored))), origin=origin, prefer_zero_page=False)
@@ -184,7 +184,7 @@ def compile_room(title, room, number, host_symbols, address, *, art=None):
     player_x = [36 + i % width * 16 for i in range(len(cells))]
     camera = [max(0, min(MAX_SCROLL, x - 116)) if wide else 0 for x in player_x]
     panel = image([(26, room.get('message', '')), (27, 'D-PAD COLLECT CORE THEN EXIT')], art=art)[26*32:28*32]
-    runtime = source('depot-stage.asm')
+    runtime = source('stage-demo.asm')
     if art is not None:
         runtime = art.room_runtime(runtime)
     colors = THEMES[room['theme']][0] if art is None else art.palette[1:4]
@@ -223,7 +223,7 @@ def install(binary, project):
     cart = rom.inspect(binary)
     original, symbols = host(cart.mapper, story=isinstance(project, dict) and 'next_stage' in project)
     if binary != original:
-        raise ForgeError('The prototype hook is reviewed for the generated Signal Depot host only.')
+        raise ForgeError('The prototype hook is reviewed for the generated demo host only.')
     program, rooms = stage_program(project, symbols, origin=scene_mapper.entry_address(cart.mapper))
     options = {1: {'prg_ram_disabled': False}, 4: {'bank_select': 6}}
     target = scene_mapper.install(binary, program, {

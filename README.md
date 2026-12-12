@@ -51,10 +51,10 @@ Discovery runs locally with the bundled JSNES core and needs only the cartridge.
 Studio can search for a completion replay with the local emulator, verify the controller inputs from power-on, and pass the replay to the gameplay shortcut checks. Use **Save replay** to keep the verified inputs.
 
 ```sh
-python3 -m forge complete-stage game.nes completion.json --profile signal
+python3 -m forge complete-stage game.nes completion.json --profile rooms
 ```
 
-Completion profiles supply an entry, checkpoint conditions, and controller policies. The shared runner retries candidate policies from a checkpoint, counts all search frames against the budget, and verifies RAM and rendered frames on a fresh boot. The `signal` profile reads the active room grid to route between cores and exits in Forge v1 projects.
+Completion profiles supply an entry, checkpoint conditions, and controller policies. The shared runner retries candidate policies from a checkpoint, counts all search frames against the budget, and verifies RAM and rendered frames on a fresh boot. The `rooms` profile reads the active room grid to route between cores and exits in Forge v1 projects.
 
 `--budget` defaults to 24,000 search frames. If the run stops, the JSON report shows the current checkpoint and the best location reached. A replay file is written only for a verified clear. This search tests a bounded set of policies, so a stopped search leaves playability unresolved.
 
@@ -129,12 +129,12 @@ Run `python3 -m pip install .` to install the `streaksnes` command, including St
 
 ```sh
 python3 -m forge build examples/starter.json game.nes
-python3 -m forge reopen signal.nes recovered.json
-python3 -m forge apply-plan recovered.json examples/extend-signal.json extended.json
+python3 -m forge reopen game.nes recovered.json
+python3 -m forge apply-plan recovered.json examples/extend-starter.json extended.json
 python3 -m forge build extended.json extended.nes
 node tools/playtest.cjs extended.nes extended.json
-python3 -m forge make-patch signal.nes extended.nes extension.bps
-python3 -m forge apply-patch signal.nes extension.bps patched.nes
+python3 -m forge make-patch game.nes extended.nes extension.bps
+python3 -m forge apply-patch game.nes extension.bps patched.nes
 ```
 
 `python3 -m forge --help` lists the complete interface, including `propose`, `propose-tile`, `inspect`, `read-tiles`, and `edit-tiles`. Use `node tools/playtest.cjs` for a JSON report from a controller-driven run that visits every room, collects cores, reaches the win screen, and restarts.
@@ -142,7 +142,7 @@ python3 -m forge apply-patch signal.nes extension.bps patched.nes
 Use `test-game` for scripted assertions. A JSON script lists named tests of ordered steps: frame counts, controller taps, holds and releases, RAM expectations, a minimum count of distinct rendered pixels, or a 256 × 240 RGB frame hash. Each test boots the cartridge from power-on, and every failing assertion is reported per test.
 
 ```sh
-python3 -m forge test-game signal.nes examples/game-tests.json
+python3 -m forge test-game game.nes examples/game-tests.json
 ```
 
 Use `capture` to look at any cartridge visually. It runs a replay to a chosen frame and writes the rendered screen, a pattern-table sheet and an editable Tiled map with the captured nametable, so a discovered level can be inspected and edited in Tiled.

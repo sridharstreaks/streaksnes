@@ -138,7 +138,7 @@ if (require.main === module) {
     if (!Number.isInteger(budget) || budget < 1000 || budget > 48000) {
       throw new Error('Choose a completion budget between 1,000 and 48,000 frames.');
     }
-    const profiles = {signal: './profiles/signal.cjs'};
+    const profiles = {rooms: './profiles/rooms.cjs'};
     if (!Object.hasOwn(profiles, name)) throw new Error('Unknown completion profile.');
     const profile = require(profiles[name])(JSON.parse(readFileSync(configFile, 'utf8')));
     console.log(JSON.stringify(complete(readFileSync(romFile), profile, budget)));

@@ -20,7 +20,7 @@ python3 -m forge assemble-interlude examples/embedded/interlude-example.json sto
 
 The proof uses A to advance dialogue and A or B to choose a route on the last page. The scene writes a stage ID into the host's reserved RAM byte. The original host reads it after the detour and displays the chosen route. The proof exercises both outcomes on MMC1, UxROM, CNROM, MMC3 and AxROM.
 
-For another game, supply the host's resident font tile IDs, four palette indices, three consecutive zero-page scratch bytes, and the host-owned stage-result byte. The interlude saves and restores its scratch bytes. Set `pattern_table` to 1 when the host font uses background table 1. If the host uses a reviewed CPU RAM shadow of `$2000`, set `restore_ppuctrl` to its address. The host still owns the screen redraw after return. A scrolling room project can also set `next_stage` with `address` and `id` to return a stage ID when the level is cleared. Signal Depot's demonstration accepts IDs 1 and 2 at address 1872 ($0750).
+For another game, supply the host's resident font tile IDs, four palette indices, three consecutive zero-page scratch bytes, and the host-owned stage-result byte. The interlude saves and restores its scratch bytes. Set `pattern_table` to 1 when the host font uses background table 1. If the host uses a reviewed CPU RAM shadow of `$2000`, set `restore_ppuctrl` to its address. The host still owns the screen redraw after return. A scrolling room project can also set `next_stage` with `address` and `id` to return a stage ID when the level is cleared. The demo accepts IDs 1 and 2 at address 1872 ($0750).
 
 ### Finding the stage counter
 
@@ -113,7 +113,7 @@ Set `hook` to `jsr` (default), `jmp`, `jmp-indirect`, or `rts`. An indirect jump
 
 CNROM and AxROM use a reviewed resident `scene_address` in the same 32 KiB bank and leave PRG size and mapper registers alone. `resume_bank` is zero for CNROM and the observed active bank for AxROM. MMC1 and MMC3 can also use `scene_address` in their fixed terminal window to avoid expanding the cartridge. Omit it to use the expansion layout in the table. The expanded layout preserves original bank indices, fixed banks, and CHR ROM bytes. The scene returns with RTS, after which the trampoline restores CPU registers and the bank state, then resumes the original transfer.
 
-Supply a scene built for the host's graphics and memory. Signal Depot owns a reserved CHR RAM tile set, suspends interrupts throughout the scene, and redraws its original screen after the return. Another host needs its own reviewed RAM and graphics handoff before it can use this installer. Keep interrupts that depend on the replaced PRG window or device state inactive during the detour. Run a cold-boot regression before distributing a patch. Physical cartridge and flash-cart verification are pending.
+Supply a scene built for the host's graphics and memory. The demo host owns a reserved CHR RAM tile set, suspends interrupts throughout the scene, and redraws its original screen after the return. Another host needs its own reviewed RAM and graphics handoff before it can use this installer. Keep interrupts that depend on the replaced PRG window or device state inactive during the detour. Run a cold-boot regression before distributing a patch. Physical cartridge and flash-cart verification are pending.
 
 ## References
 

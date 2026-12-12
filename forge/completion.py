@@ -12,7 +12,7 @@ from .resources import ROOT
 
 RUNNER = ROOT / 'tools' / 'complete.cjs'
 DEFAULT_BUDGET = 24_000
-PROFILES = ('signal',)
+PROFILES = ('rooms',)
 
 
 def run(binary, profile, *, budget=DEFAULT_BUDGET):
@@ -21,7 +21,7 @@ def run(binary, profile, *, budget=DEFAULT_BUDGET):
     cart = rom.inspect(binary)
     if cart.has_trainer or cart.format == 'NES 2.0':
         raise ForgeError('JSNES completion search requires an iNES cartridge without a trainer.')
-    if profile == 'signal':
+    if profile == 'rooms':
         config = {'rooms': [room['name'] for room in build.reopen(binary)['rooms']]}
     else:
         raise ForgeError('Choose a supported completion profile.')

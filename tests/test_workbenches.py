@@ -63,7 +63,7 @@ class CompletionTest(unittest.TestCase):
         rows = project['rooms'][0]['map']
         rows[1] = '#S.*.......#'
         edited = build.compile_project(project)
-        result = completion.run(edited, 'signal')
+        result = completion.run(edited, 'rooms')
         self.assertEqual(result['status'], 'verified')
         self.assertEqual(result['replay']['rom_sha256'], rom.inspect(edited).sha256)
         self.assertEqual(replay.run(edited, result['replay'])['result'], 'pass')
@@ -71,7 +71,7 @@ class CompletionTest(unittest.TestCase):
     def test_budget_exhaustion_returns_location_without_a_clear(self):
         project = build.reopen(BASE)
         project['rooms'] *= 4
-        result = completion.run(build.compile_project(project), 'signal', budget=1000)
+        result = completion.run(build.compile_project(project), 'rooms', budget=1000)
         self.assertEqual(result['status'], 'budget-exhausted')
         self.assertEqual(result['search_frames'], 1000)
         self.assertGreater(len(result['reached']), 1)
@@ -83,7 +83,7 @@ class CompletionTest(unittest.TestCase):
           const assert = require('node:assert/strict');
           const {readFileSync} = require('node:fs');
           const {complete} = require('./tools/complete.cjs');
-          const signal = require('./tools/profiles/signal.cjs');
+          const signal = require('./tools/profiles/rooms.cjs');
           const profile = signal({rooms: ['Intake Lock', 'Thermal Well']});
           const first = profile.checkpoints[0];
           first.frames = 400;

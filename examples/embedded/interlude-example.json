@@ -62,11 +62,11 @@
   "stage_result": 1872,
   "choices": [
     {
-      "label": "NORTH DEPOT",
+      "label": "NORTH ROUTE",
       "stage": 1
     },
     {
-      "label": "SOUTH DEPOT",
+      "label": "SOUTH ROUTE",
       "stage": 2
     }
   ]

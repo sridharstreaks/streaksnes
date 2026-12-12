@@ -156,7 +156,7 @@
     "title": "SWITCHROOM DEMO",
     "rooms": [
       {
-        "name": "DEPOT ACCESS",
+        "name": "ENTRY HALL",
         "theme": "tidal",
         "message": "FIND THE POWER CORE",
         "map": [
