@@ -1,6 +1,6 @@
-# streaksnes Studio v0.5.1
+# streaksnes NES Studio
 
-streaksnes is a local studio and command-line toolkit for building original NES room games, inspecting existing cartridges, and working with Famicom Disk System files. It builds runnable cartridges, plays compatible cartridges in an integrated emulator, and exports BPS and IPS patches. The included starter game begins with two rooms.
+streaksnes is a local NES studio and command-line toolkit for creating, inspecting and editing NES games. It builds playable cartridges from room projects, opens existing cartridges for disassembly, tracing, CHR work and byte-level edits, verifies edits in a bundled emulator, and exchanges BPS, IPS and Tiled assets. Famicom Disk System images are supported for inspection and file-level edits. All of it runs locally with the Python standard library.
 
 ## Launch Studio
 
