@@ -175,7 +175,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.reply({'error': 'Open the studio at its loopback address.'}, 403)
             return
         if self.path == '/api/demo':
-            self.reply({'project': load_example('signal-below.json'), 'plan': load_example('extend-signal.json'),
+            self.reply({'project': load_example('starter.json'), 'plan': load_example('extend-starter.json'),
                         'ai': bool(os.getenv('OPENAI_API_KEY') and ai.configured_model())})
         elif self.path == '/api/demo-fds':
             self.reply({'disk': encode((SAMPLE / 'cartridges' / 'forge-data-demo.fds').read_bytes())})

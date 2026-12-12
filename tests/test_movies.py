@@ -13,7 +13,7 @@ from forge import mesen, movies, quality, rom, build
 from forge.project import ForgeError
 
 
-BASE = build.compile_project(json.loads((Path(__file__).resolve().parent.parent / 'examples' / 'signal-below.json').read_text(encoding='utf-8')))
+BASE = build.compile_project(json.loads((Path(__file__).resolve().parent.parent / 'examples' / 'starter.json').read_text(encoding='utf-8')))
 
 
 def bk2(rows, *, digest=None, extras=None):

@@ -38,7 +38,7 @@ def make_data(project):
               f'room_count = {len(rooms)}', f'digit_zero = {FONT_INDEX["0"]}', f'digit_one = {FONT_INDEX["1"]}']
     for name, text in {
         'title_line': project['title'], 'card_line': 'N E S   F O R G E',
-        'mission_line': 'RECOVER THE RELAY CORES', 'cleared_line': 'ALL RELAYS RESTORED!',
+        'mission_line': 'COLLECT ALL CORES', 'cleared_line': 'ALL CORES COLLECTED!',
         'start_line': 'PRESS START', 'controls_line': 'D-PAD TO MOVE   CORES',
     }.items():
         blocks.append(line(name, text))

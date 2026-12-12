@@ -10,7 +10,7 @@ from forge import art, build, capture, mapback, prg, rom, session
 from forge.project import ForgeError
 from forge.resources import ROOT
 
-PROJECT = json.loads((ROOT / 'examples' / 'signal-below.json').read_text(encoding='utf-8'))
+PROJECT = json.loads((ROOT / 'examples' / 'starter.json').read_text(encoding='utf-8'))
 BASE = build.compile_project(PROJECT)
 CART = rom.inspect(BASE)
 TRACE = {'version': 2, 'rom_sha256': CART.sha256, 'inputs': [[85, 0x08], [90, 0]], 'frames': 120}

@@ -11,7 +11,7 @@ from .project import ForgeError, HEIGHT, THEMES, WIDTH, fields, label, validate
 from .resources import ROOT
 
 EXAMPLE = ROOT / 'examples' / 'embedded'
-STAGE = EXAMPLE / 'relay-switchroom.json'
+STAGE = EXAMPLE / 'switchroom.json'
 SELECTED_BANK_MARKER = 0x65
 CAVE = 0xff00
 SCREEN_SIZE = 1024
@@ -51,7 +51,7 @@ def image(lines, room=None, *, page=0, art=None):
 
 
 def host(mapper=2, *, story=False):
-    title = image([(6, 'SIGNAL DEPOT'), (13, 'DEPOT RELAY OFFLINE'), (22, 'PRESS START')])
+    title = image([(6, 'HOST DEMO'), (13, 'EXTENSION LINKED'), (22, 'PRESS START')])
     restored = image([(6, 'SIGNAL DEPOT'), (13, 'DEPOT RESTORED'), (22, 'ORIGINAL ROUTE RESUMED')])
     entry = scene_mapper.entry_address(mapper)
     origin = 0xe000 if mapper == 4 else 0xc000
@@ -138,7 +138,7 @@ def stage_result(project):
 def compile_room(title, room, number, host_symbols, address, *, art=None):
     cells = ''.join(room['map'])
     if cells.count('*') != 1:
-        raise ForgeError('Each embedded room needs one relay core.')
+        raise ForgeError('Each embedded room needs one core.')
     width = len(room['map'][0])
     wide = width == WIDE_WIDTH
     if wide and cells.index('S') % width > 5:
@@ -268,7 +268,7 @@ def traces(base, target, rooms, *, result=None):
         for button in route(cells, spawn, core, width):
             inputs.extend(([at, button], [at + 4, 0]))
             at += 12
-        checks.append({'frame': at, 'label': f'Room {number} relay core collected',
+        checks.append({'frame': at, 'label': f'Room {number} core collected',
                        'memory': [[0x740, 1], [0x741, core], [0x742, 0], [0x744, number]]})
         if width == WIDE_WIDTH:
             camera = max(0, min(MAX_SCROLL, (core % width) * 16 - 80))

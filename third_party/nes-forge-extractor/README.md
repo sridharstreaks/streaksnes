@@ -5,7 +5,7 @@ This optional, standalone Node.js tool is from [the-pepsi-kid/Nes-Forge](https:/
 From the streaksnes repository root:
 
 ```sh
-node third_party/nes-forge-extractor/extract-cartridge.cjs examples/cartridges/signal-below.nes /tmp/streaksnes-extraction
+node third_party/nes-forge-extractor/extract-cartridge.cjs game.nes /tmp/streaksnes-extraction
 node third_party/nes-forge-extractor/extract-cartridge.cjs --self-test
 ```
 

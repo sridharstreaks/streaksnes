@@ -8,7 +8,7 @@ from forge import build, mesen, rom, terrain
 from forge.project import ForgeError
 
 SAMPLE = build.compile_project(json.loads(
-    (Path(__file__).resolve().parent.parent / 'examples' / 'signal-below.json').read_text(encoding='utf-8')))
+    (Path(__file__).resolve().parent.parent / 'examples' / 'starter.json').read_text(encoding='utf-8')))
 class MesenFormatTest(unittest.TestCase):
     def test_ram_write_capture_context_can_precede_trace_window(self):
         cart = rom.inspect(SAMPLE)

@@ -401,7 +401,7 @@ function setProject(project, base = null) {
   dirty();
 }
 
-function newRoom(name = 'RELAY ENTRY') {
+function newRoom(name = 'NEW ROOM') {
   const width = state.project?.room_width || 12;
   const height = state.project?.room_height || 10;
   const rows = ['#'.repeat(width), ...Array(height - 2).fill('#' + '.'.repeat(width - 2) + '#'), '#'.repeat(width)];
@@ -453,14 +453,14 @@ $('theme').addEventListener('change', event => {
 });
 click('build', task('project', buildProject));
 click('new-project', task('project', async () => {
-  if (state.project?.title !== 'SIGNAL BELOW' || state.revision !== 1) {
+  if (state.project?.title !== 'STARTER QUEST' || state.revision !== 1) {
     if (!confirm('Start a new project? Export the current source JSON first if you want to keep it.')) return;
   }
   setProject({version: 1, title: 'NEW GAME', rooms: [newRoom()]});
   await buildProject();
 }));
 click('add-room', () => {
-  state.project.rooms.push(newRoom('RELAY ' + (state.project.rooms.length + 1)));
+  state.project.rooms.push(newRoom('ROOM ' + (state.project.rooms.length + 1)));
   state.selected = state.project.rooms.length - 1;
   heading();
   loadEditor();

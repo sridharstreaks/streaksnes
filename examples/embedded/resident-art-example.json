@@ -153,12 +153,12 @@
   },
   "project": {
     "version": 1,
-    "title": "RELAY SWITCHROOM",
+    "title": "SWITCHROOM DEMO",
     "rooms": [
       {
         "name": "DEPOT ACCESS",
         "theme": "tidal",
-        "message": "FIND THE POWER RELAY",
+        "message": "FIND THE POWER CORE",
         "map": [
           "############",
           "#S...#.....#",
@@ -174,7 +174,7 @@
         "dialogue": [
           {
             "speaker": "DISPATCH",
-            "line": "THE NORTH RELAY IS DARK."
+            "line": "THE NORTH LIGHT IS DARK."
           },
           {
             "speaker": "TECHNICIAN",

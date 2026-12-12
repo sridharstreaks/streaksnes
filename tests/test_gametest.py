@@ -8,7 +8,7 @@ from forge import build, gametest
 from forge.project import ForgeError
 from forge.resources import ROOT
 
-PROJECT = json.loads((ROOT / 'examples' / 'signal-below.json').read_text(encoding='utf-8'))
+PROJECT = json.loads((ROOT / 'examples' / 'starter.json').read_text(encoding='utf-8'))
 BASE = build.compile_project(PROJECT)
 SCRIPT = json.loads((ROOT / 'examples' / 'game-tests.json').read_text(encoding='utf-8'))
 

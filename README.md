@@ -1,6 +1,6 @@
 # streaksnes Studio v0.5.1
 
-streaksnes is a local studio and command-line toolkit for building original NES room games, inspecting existing cartridges, and working with Famicom Disk System files. It builds runnable cartridges, plays compatible cartridges in an integrated emulator, and exports BPS and IPS patches. The included original game, **Signal Below**, starts with two rooms.
+streaksnes is a local studio and command-line toolkit for building original NES room games, inspecting existing cartridges, and working with Famicom Disk System files. It builds runnable cartridges, plays compatible cartridges in an integrated emulator, and exports BPS and IPS patches. The included starter game begins with two rooms.
 
 ## Launch Studio
 
@@ -23,7 +23,7 @@ On Windows, use `py -3` in place of `python3`. The studio opens at [127.0.0.1:87
 | Inspect or edit disk files | In **Disk Lab**, open a headered or headerless fwNES `.fds`. Browse each side, extract a file, or replace its payload with an equal-size file. Use **Open sample disk** to try the synthetic two-sided fixture. |
 | Apply or share a patch | ROM Lab and Disk Lab accept BPS and classic IPS. Use the matching base image for either format. BPS verifies source and target checksums. IPS stores offsets and replacement bytes without checksums. |
 
-Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Recover every relay core before entering the exit. Hazards restart the current room. Each theme has its own two-channel soundtrack, and short jingles mark cores, exits and damage. The project is held in memory during the session. Export source JSON before leaving a draft.
+Press Enter or tap **Start** to play. Move with the arrow keys or on-screen D-pad. Collect every core before entering the exit. Hazards restart the current room. Each theme has its own two-channel soundtrack, and short jingles mark cores, exits and damage. The project is held in memory during the session. Export source JSON before leaving a draft.
 
 ## Extract cartridge banks
 
@@ -54,7 +54,7 @@ Studio can search for a completion replay with the local emulator, verify the co
 python3 -m forge complete-stage game.nes completion.json --profile signal
 ```
 
-Completion profiles supply an entry, checkpoint conditions, and controller policies. The shared runner retries candidate policies from a checkpoint, counts all search frames against the budget, and verifies RAM and rendered frames on a fresh boot. The `signal` profile reads the active room grid to route between relay cores and exits in Forge v1 projects.
+Completion profiles supply an entry, checkpoint conditions, and controller policies. The shared runner retries candidate policies from a checkpoint, counts all search frames against the budget, and verifies RAM and rendered frames on a fresh boot. The `signal` profile reads the active room grid to route between cores and exits in Forge v1 projects.
 
 `--budget` defaults to 24,000 search frames. If the run stops, the JSON report shows the current checkpoint and the best location reached. A replay file is written only for a verified clear. This search tests a bounded set of policies, so a stopped search leaves playability unresolved.
 
@@ -128,7 +128,7 @@ The key stays in the local server process. **Generate plan** sends your brief an
 Run `python3 -m pip install .` to install the `streaksnes` command, including Studio and the sample assets. Node.js is used for JSNES replays. Install Mesen 2 separately for headless tracing.
 
 ```sh
-python3 -m forge build examples/signal-below.json signal.nes
+python3 -m forge build examples/starter.json game.nes
 python3 -m forge reopen signal.nes recovered.json
 python3 -m forge apply-plan recovered.json examples/extend-signal.json extended.json
 python3 -m forge build extended.json extended.nes
@@ -166,7 +166,7 @@ python3 -m forge build-c src/ game.nes --include include/
 
 ### Embedded-stage prototype
 
-`python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Relay Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).
+`python3 -m forge prove-embedded output --mesen /path/to/Mesen` builds a playable original cartridge and BPS patch that inserts **Switchroom** and **Cooling Annex**. Use `--mapper 1` or `--mapper 4` for the MMC1 or MMC3 proof. The demo includes dialogue, a patrol, and a scrolling 24-column map. The command verifies each room and return to the host from cold boot in JSNES and Mesen. **Find stage transitions** in ROM Lab collects the runtime evidence for reviewing another host. See the [build guide and host requirements](examples/embedded/README.md).
 
 Use `prove-interlude` for the independent story demo with A/B route choices, and `verify-corpus` for replay-bound compatibility testing. See the [compatibility matrix](examples/embedded/compatibility.md). The Mesen CI job uses a checksummed Mesen Community Edition 2.2.1 Linux release.
 
@@ -175,7 +175,7 @@ Use `prove-interlude` for the independent story demo with A/B route choices, and
 Build the sample cartridge, then open `signal.nes` in ROM Lab. In **Program ROM**, disassemble PRG offset `0110` to find `LDA #$07`. Under **Byte edits and patch export**, import `examples/quick-step-prg.json` and select **Play edited ROM**. The example changes the movement repeat delay. It produces a binary edit against the built base cartridge.
 
 ```sh
-python3 -m forge build examples/signal-below.json signal.nes
+python3 -m forge build examples/starter.json game.nes
 python3 -m forge disassemble signal.nes code.json --offset 0x110
 python3 -m forge trace signal.nes trace.json
 python3 -m forge edit-prg signal.nes examples/quick-step-prg.json quick.nes
@@ -194,7 +194,7 @@ The linear decoder supports the official 6502 instruction set. Unofficial opcode
 Exchange room projects with [Tiled](https://www.mapeditor.org/) as JSON. Export writes one finite orthogonal map with every room in a row; the embedded legend, title, room names and themes make the round trip lossless. Import slices any map whose width is a multiple of 12 and height a multiple of 10 into rooms, row by row, and validates the result like any project.
 
 ```sh
-python3 -m forge export-tiled examples/signal-below.json map.tmj
+python3 -m forge export-tiled examples/starter.json map.tmj
 python3 -m forge import-tiled map.tmj project.json
 python3 -m forge import-tiled edited.tmj project.json --layer Level --theme lunar --title "MY GAME"
 ```

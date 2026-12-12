@@ -22,7 +22,7 @@ Operations have exactly one of these forms:
 Room indices and coordinates are zero-based. The supported room object has exactly name, theme, map.
 Room names max 20 characters. Titles max 22. Only A–Z, 0–9, spaces or .!?-.
 Themes: {', '.join(THEMES)}. A map uses the project's room size with walls '#' on all edges.
-Use '.' for floor, one 'S' for the spawn, one 'D' for the exit, 1–12 '*' relay cores, 'X' for hazards, and up to eight 'E' patrolling enemies.
+Use '.' for floor, one 'S' for the spawn, one 'D' for the exit, 1-12 '*' cores, 'X' for hazards, and up to eight 'E' patrolling enemies.
 No more than 5 cores on any row. Every core and the exit must be reachable by four-way movement from
 the spawn when walls and hazards are treated as impassable. A project can contain at most 64 rooms.
 For a new game, change its title and replace the existing rooms as appropriate. Preserve unrelated rooms.

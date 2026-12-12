@@ -1,10 +1,10 @@
 {
-  "summary": "Add an overgrown relay where the route doubles back above two damaged conduits.",
+  "summary": "Add an overgrown chamber where the route doubles back above two damaged conduits.",
   "operations": [
     {
       "op": "append_room",
       "room": {
-        "name": "ROOT RELAY",
+        "name": "ROOT CHAMBER",
         "theme": "canopy",
         "map": [
           "############",

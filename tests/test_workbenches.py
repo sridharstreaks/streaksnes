@@ -11,7 +11,7 @@ from forge import bps, build, completion, fds, ips, patches, prg, quality, repla
 from forge.project import ForgeError
 
 EXAMPLES = Path(__file__).resolve().parent.parent / 'examples'
-BASE = build.compile_project(json.loads((EXAMPLES / 'signal-below.json').read_text(encoding='utf-8')))
+BASE = build.compile_project(json.loads((EXAMPLES / 'starter.json').read_text(encoding='utf-8')))
 DISK = (EXAMPLES / 'cartridges' / 'forge-data-demo.fds').read_bytes()
 CART = rom.inspect(BASE)
 TARGET = next(row for row in prg.trace(BASE, count=4096)['instructions']
@@ -225,7 +225,7 @@ class ScrollingEngineTest(unittest.TestCase):
             rows[8] = '#' + '.' * (width - 3) + 'D#'
             return {'name': name, 'theme': 'foundry', 'map': rows}
 
-        project = {'version': 1, 'room_width': width, 'title': 'WIDE RELAY',
+        project = {'version': 1, 'room_width': width, 'title': 'WIDE ROOM',
                    'rooms': [wide_room('WIDE HALL'), wide_room('SCROLL WAY')]}
         report = play_through(self, project)
         self.assertEqual(len(report['rooms']), 2)
@@ -240,7 +240,7 @@ class ScrollingEngineTest(unittest.TestCase):
             rows[height - 2] = '#' + '.' * 9 + 'D#'
             return {'name': name, 'theme': 'canopy', 'map': rows}
 
-        project = {'version': 1, 'room_height': height, 'title': 'TALL RELAY',
+        project = {'version': 1, 'room_height': height, 'title': 'TALL ROOM',
                    'rooms': [tall_room('TALL HALL', 10), tall_room('DEEP SHAFT', 15)]}
         report = play_through(self, project)
         self.assertEqual(len(report['rooms']), 2)
@@ -252,7 +252,7 @@ class EnemyEngineTest(unittest.TestCase):
         rows[1] = '#S.......E.#'
         rows[4] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
         rows[8] = '#' + '.' * 9 + 'D#'
-        project = {'version': 1, 'title': 'ENEMY RELAY',
+        project = {'version': 1, 'title': 'ENEMY HALL',
                    'rooms': [{'name': 'PATROL HALL', 'theme': 'lunar', 'map': rows}]}
         binary = build.compile_project(project)
         node = shutil.which('node')

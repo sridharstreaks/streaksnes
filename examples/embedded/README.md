@@ -1,15 +1,15 @@
-# Signal Depot and Relay Switchroom
+# Embedded Stage Example
 
-The original Signal Depot cartridge opens the depot when you press Start. Apply the BPS patch to visit Relay Switchroom and the Cooling Annex first. Press A to advance the dialogue. Collect each room's relay core and reach its exit. The Cooling Annex scrolls as you explore beyond the first screen. A hazard or contact with the patrol drone sends you back to that room's entrance. The last exit resumes the original depot sequence.
+The demo host cartridge opens its stage when you press Start. Apply the BPS patch to visit Switchroom and the Cooling Annex first. Press A to advance the dialogue. Collect each room's core and reach its exit. The Cooling Annex scrolls as you explore beyond the first screen. A hazard or contact with the patrol drone sends you back to that room's entrance. The last exit resumes the original host sequence.
 
 ```sh
 python3 -m forge prove-embedded output --mapper 2 --mesen /path/to/Mesen
-python3 -m forge apply-patch output/Signal-Depot.nes output/Relay-Switchroom.bps output/Applied.nes
+python3 -m forge apply-patch output/Host-Demo.nes output/Switchroom.bps output/Applied.nes
 ```
 
 Use mapper 1 for MMC1, 2 for UxROM, or 4 for MMC3. The command requires Python, Node.js 18 or later, and Mesen 2. Open either generated ROM in Studio's ROM Lab or an emulator. The proof checks each room from cold boot in JSNES and Mesen, compares full Mesen frames during the inserted rooms and around the return, and verifies that the BPS patch reproduces the target.
 
-To author a different route, edit a copy of [the room project](relay-switchroom.json) and use `--stage`. Each 12×10 or 24×10 room has a single core, an optional on-screen `message`, and an optional horizontal `patrol` on floor cells. A `dialogue` array can include up to six `{speaker, line}` pages. Put the spawn of a wide room in columns 0–5 so the opening is visible. Wide rooms use two adjacent nametables and a horizontal camera. The project needs a completion route outside the patrol lane so the generated replay can clear it with any patrol timing. All rooms fit in one PRG bank. Their structure, route, and cartridge are checked locally with zero AI calls.
+To author a different route, edit a copy of [the room project](switchroom.json) and use `--stage`. Each 12×10 or 24×10 room has a single core, an optional on-screen `message`, and an optional horizontal `patrol` on floor cells. A `dialogue` array can include up to six `{speaker, line}` pages. Put the spawn of a wide room in columns 0–5 so the opening is visible. Wide rooms use two adjacent nametables and a horizontal camera. The project needs a completion route outside the patrol lane so the generated replay can clear it with any patrol timing. All rooms fit in one PRG bank. Their structure, route, and cartridge are checked locally with zero AI calls.
 
 ## Story interlude
 

@@ -37,7 +37,7 @@ class AssemblerTest(unittest.TestCase):
             asm.assemble('bmi $9000')
 
     def test_example_project_reopens_byte_for_byte(self):
-        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        project = json.loads((ROOT / 'examples/starter.json').read_text(encoding='utf-8'))
         original = build.compile_project(project)
         self.assertEqual(build.reopen(original), project)
         self.assertEqual(build.compile_project(build.reopen(original)), original)
@@ -71,7 +71,7 @@ class AssemblerTest(unittest.TestCase):
             build.compile_project({**project, 'room_width': 16})
 
     def test_room_enemy_limit(self):
-        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        project = json.loads((ROOT / 'examples/starter.json').read_text(encoding='utf-8'))
         room = json.loads(json.dumps(project['rooms'][0]))
         room['map'][1] = '#S' + 'E' * 9 + '#'
         with self.assertRaisesRegex(ForgeError, 'at most 8 enemies'):
@@ -94,7 +94,7 @@ class AssemblerTest(unittest.TestCase):
             validate({**project, 'room_height': 9})
 
     def test_project_tile_overrides_change_chr(self):
-        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        project = json.loads((ROOT / 'examples/starter.json').read_text(encoding='utf-8'))
         pixels = [[(x + y) % 4 for x in range(8)] for y in range(8)]
         edited = {**project, 'tiles': [{'index': 17, 'pixels': pixels}]}
         binary = build.compile_project(edited)
@@ -107,7 +107,7 @@ class AssemblerTest(unittest.TestCase):
         self.assertEqual(build.compile_chr(edited)[17 * 16:18 * 16], expected)
 
     def test_project_tile_validation(self):
-        project = json.loads((ROOT / 'examples/signal-below.json').read_text(encoding='utf-8'))
+        project = json.loads((ROOT / 'examples/starter.json').read_text(encoding='utf-8'))
         pixels = [[0] * 8] * 8
         with self.assertRaisesRegex(ForgeError, '1–512'):
             validate({**project, 'tiles': []})

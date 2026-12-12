@@ -265,8 +265,8 @@ def cli():
             case 'prove-interlude':
                 base, target, patch, traces, report = interlude.prove(args.mesen, mapper=args.mapper)
                 args.output.mkdir(parents=True, exist_ok=True)
-                for name, content in (('Signal-Depot.nes', base), ('Signal-Depot-Interlude.nes', target),
-                                      ('Signal-Depot-Interlude.bps', patch)):
+                for name, content in (('Host-Demo.nes', base), ('Host-Demo-Interlude.nes', target),
+                                      ('Host-Demo-Interlude.bps', patch)):
                     (args.output / name).write_bytes(content)
                 for name, trace in traces.items():
                     write_json(args.output / f'{name}-replay.json', trace)
@@ -376,9 +376,9 @@ def cli():
             case 'prove-embedded':
                 base, target, patch, baseline, extension, report = embedded.prove(read_json(args.stage), args.mesen, mapper=args.mapper)
                 args.output.mkdir(parents=True, exist_ok=True)
-                (args.output / 'Signal-Depot.nes').write_bytes(base)
-                (args.output / 'Signal-Depot-Extended.nes').write_bytes(target)
-                (args.output / 'Relay-Switchroom.bps').write_bytes(patch)
+                (args.output / 'Host-Demo.nes').write_bytes(base)
+                (args.output / 'Host-Demo-Extended.nes').write_bytes(target)
+                (args.output / 'Switchroom.bps').write_bytes(patch)
                 write_json(args.output / 'original-replay.json', baseline)
                 write_json(args.output / 'extension-replay.json', extension)
                 write_json(args.output / 'proof.json', report)

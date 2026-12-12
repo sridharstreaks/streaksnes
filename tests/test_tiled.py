@@ -7,7 +7,7 @@ from forge import tiled
 from forge.project import ForgeError
 from forge.resources import ROOT
 
-EXAMPLE = json.loads((ROOT / 'examples' / 'signal-below.json').read_text(encoding='utf-8'))
+EXAMPLE = json.loads((ROOT / 'examples' / 'starter.json').read_text(encoding='utf-8'))
 LEGEND = {'1': '.', '2': '#', '3': 'S', '4': '*', '5': 'D'}
 
 
@@ -83,7 +83,7 @@ class TiledTest(unittest.TestCase):
         rows[1] = '#S' + '.' * (width - 3) + '#'
         rows[4] = '#' + '.' * 10 + '*' + '.' * (width - 13) + '#'
         rows[8] = '#' + '.' * (width - 3) + 'D#'
-        wide = {'version': 1, 'room_width': width, 'title': 'WIDE RELAY',
+        wide = {'version': 1, 'room_width': width, 'title': 'WIDE ROOM',
                 'rooms': [{'name': 'WIDE HALL', 'theme': 'foundry', 'map': rows}]}
         exported = tiled.export_map(wide)
         self.assertEqual(exported['width'], width)
@@ -95,7 +95,7 @@ class TiledTest(unittest.TestCase):
         rows[1] = '#S' + '.' * 9 + '#'
         rows[height // 2] = '#' + '.' * 4 + '*' + '.' * 5 + '#'
         rows[height - 2] = '#' + '.' * 9 + 'D#'
-        tall = {'version': 1, 'room_height': height, 'title': 'TALL RELAY',
+        tall = {'version': 1, 'room_height': height, 'title': 'TALL ROOM',
                 'rooms': [{'name': 'TALL HALL', 'theme': 'lunar', 'map': rows}]}
         exported = tiled.export_map(tall)
         self.assertEqual(exported['height'], height)
